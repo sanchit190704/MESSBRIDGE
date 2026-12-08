@@ -1,0 +1,41 @@
+{
+  "name": "MessBridge Nagpur — Mess Management & Marketplace",
+  "short_name": "MessBridge",
+  "description": "Manage mess subscriptions, attendance, billing, menus, inventory, and discover messes across Nagpur.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f766e",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Browse Messes",
+      "url": "/",
+      "description": "Discover nearby messes and tiffins in Nagpur"
+    },
+    {
+      "name": "Owner Dashboard",
+      "url": "/app",
+      "description": "Manage customers, attendance, and billing"
+    },
+    {
+      "name": "Customer Portal",
+      "url": "/portal",
+      "description": "View your meal plan, menu, and invoices"
+    }
+  ]
+}
