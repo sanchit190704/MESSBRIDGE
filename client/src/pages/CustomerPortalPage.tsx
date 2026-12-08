@@ -5,7 +5,11 @@ import { SimpleRoleLayout } from '../components/Layout';
 import { apiFetch, formatDateIN, formatINR, todayIST } from '../lib/api';
 import { AlertBanner, LoadingState, StatCard, StatusBadge } from '../components/UI';
 
+import { useAuth } from '../context/AuthContext';
+import { BookingDashboard } from '../components/Bookings';
+
 export function CustomerPortalPage() {
+  const { user } = useAuth();
   const [data, setData] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
@@ -95,6 +99,7 @@ export function CustomerPortalPage() {
       <AlertBanner type="error" message={err} onClose={() => setErr('')} />
       <AlertBanner type="success" message={msg} onClose={() => setMsg('')} />
 
+      {user?.role === 'customer' && <BookingDashboard />}
       {loading ? (
         <LoadingState />
       ) : (

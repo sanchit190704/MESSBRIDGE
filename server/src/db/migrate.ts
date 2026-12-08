@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from '../config.js';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { getDb, withTransaction } from './connection.js';
@@ -19,17 +22,25 @@ export function runMigrations(db: DatabaseSync = getDb()): { applied: string[] }
   const appliedSet = new Set(appliedRows.map((r) => r.version));
   const applied: string[] = [];
 
+  if (appliedSet.size && MIGRATIONS.some((m) => !appliedSet.has(m.version)) && db.location()) {
+    fs.mkdirSync(config.backupDir, { recursive: true });
+    const file = path.resolve(config.backupDir, `pre-migration-${Date.now()}-${process.pid}.sqlite`);
+    db.prepare('VACUUM INTO ?').run(file);
+  }
+
   for (const m of MIGRATIONS) {
     if (appliedSet.has(m.version)) continue;
-    withTransaction(db, () => {
+    const changed = withTransaction(db, () => {
+      if (db.prepare('SELECT 1 FROM schema_migrations WHERE version = ?').get(m.version)) return false;
       db.exec(m.sql);
       db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)').run(
         m.version,
         m.name,
         nowIso()
       );
+      return true;
     });
-    applied.push(`${m.version}_${m.name}`);
+    if (changed) applied.push(`${m.version}_${m.name}`);
   }
 
   // Ensure default platform settings and system expense categories exist safely

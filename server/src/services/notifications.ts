@@ -9,6 +9,7 @@ export interface NotifyInput {
   type: string;
   title: string;
   body: string;
+  emailBody?: string;
   linkUrl?: string | null;
   channels?: Array<'in_app' | 'email' | 'whatsapp' | 'web_push'>;
 }
@@ -79,7 +80,7 @@ export async function dispatchNotification(db: DatabaseSync, input: NotifyInput)
           from: config.smtp.from,
           to: user.email,
           subject: input.title,
-          text: input.body,
+          text: input.emailBody ?? input.body,
         });
         insDel.run(notificationId, 'email', user.email, 'delivered', info.messageId || null, null, now, now);
       } catch (err) {

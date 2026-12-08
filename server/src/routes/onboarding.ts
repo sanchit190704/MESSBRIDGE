@@ -10,6 +10,8 @@ import {
 } from '../middleware/auth.js';
 import { ROLE_PERMISSION_PRESETS } from '../db/seed.js';
 import { addDaysISO, nowIso, todayIST } from '../utils/date.js';
+import { listingComplete } from '../services/marketplaceVisibility.js';
+import { notifyListingReview, requestListingRereview } from '../services/listingReview.js';
 import { logAudit } from '../services/audit.js';
 import { createUploader } from '../utils/uploads.js';
 
@@ -37,8 +39,8 @@ const registerBusinessSchema = z.object({
   state: z.string().min(2).max(80).default('Maharashtra'),
   pinCode: z.string().regex(/^\d{6}$/, 'Enter a valid 6-digit PIN code'),
   serviceArea: z.string().max(300).default(''),
-  latitude: z.number().optional().nullable(),
-  longitude: z.number().optional().nullable(),
+  latitude: z.number().min(-90).max(90).optional().nullable(),
+  longitude: z.number().min(-180).max(180).optional().nullable(),
   operatingHours: z.record(z.string()).default({ lunch: '12:00-14:30', dinner: '19:30-22:00' }),
   planCode: z.string().default('starter'),
   acceptTerms: z.literal(true),
@@ -167,8 +169,34 @@ onboardingRouter.post('/register', requireAuth, requireRole('owner', 'super_admi
     branchId: result.branchId,
     slug: result.slug,
     approvalStatus: 'pending',
-    message: 'Business registered and submitted for Super Admin verification. You can complete your guided setup now.',
+    message: 'Business registered. Complete guided setup to submit your listing for review.',
   });
+});
+
+onboardingRouter.post('/:bizId/marketplace/submit', requireBusinessAccess('marketplace.manage'), async (req, res) => {
+  const db = getDb();
+  const id = Number(req.params.bizId);
+  const now = nowIso();
+  const submission = withTransaction(db, () => {
+    const listing = db.prepare(`SELECT b.name, b.approval_status, ml.submitted_at FROM businesses b
+      JOIN marketplace_listings ml ON ml.business_id = b.id WHERE b.id = ? AND ${listingComplete}`).get(id);
+    if (!listing || !['pending', 'rejected'].includes(String(listing.approval_status))) return null;
+    if (listing.approval_status === 'pending' && listing.submitted_at) return { approval_status: listing.approval_status, name: listing.name, notify: false };
+    db.prepare("UPDATE businesses SET approval_status = 'pending', rejection_reason = NULL, updated_at = ? WHERE id = ?").run(now, id);
+    db.prepare('UPDATE marketplace_listings SET is_published = 0, submitted_at = ?, updated_at = ? WHERE business_id = ?').run(now, now, id);
+    logAudit(db, { actorUserId: req.user!.id, businessId: id, entityType: 'business', entityId: id,
+      action: 'business.listing_submitted', before: { approval_status: listing.approval_status }, after: { approval_status: 'pending' } });
+    return { approval_status: listing.approval_status, name: listing.name, notify: true };
+  });
+  if (!submission) {
+    res.status(409).json({ error: 'Complete onboarding and the listing before submitting a pending or rejected mess' });
+    return;
+  }
+  if (submission.notify) {
+    await notifyListingReview(db, id, String(submission.name),
+      submission.approval_status === 'rejected' ? 'Mess listing resubmitted' : 'New mess listing submitted');
+  }
+  res.json({ ok: true });
 });
 
 onboardingRouter.get('/:bizId/profile', requireBusinessAccess(undefined, { allowWhenSubscriptionExpired: true }), (req, res) => {
@@ -182,15 +210,19 @@ onboardingRouter.get('/:bizId/profile', requireBusinessAccess(undefined, { allow
   res.json({ business: biz, branches, documents: docs });
 });
 
-onboardingRouter.put('/:bizId/settings', requireBusinessAccess('settings.manage'), (req, res) => {
+onboardingRouter.put('/:bizId/settings', requireBusinessAccess('settings.manage'), async (req, res) => {
   const bizId = Number(req.params.bizId);
   const schema = z.object({
     name: z.string().min(3).max(120).optional(),
     description: z.string().max(1500).optional(),
     phone: z.string().min(10).max(15).optional(),
     email: z.string().email().optional(),
-    address: z.string().min(5).max(300).optional(),
-    locality: z.string().min(2).max(100).optional(),
+    address: z.string().trim().min(5).max(300).optional(),
+    locality: z.string().trim().min(2).max(100).optional(),
+    city: z.string().trim().min(2).max(80).optional(),
+    state: z.string().trim().min(2).max(80).optional(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
     pinCode: z.string().regex(/^\d{6}$/).optional(),
     serviceArea: z.string().max(300).optional(),
     operatingHours: z.record(z.string()).optional(),
@@ -220,7 +252,13 @@ onboardingRouter.put('/:bizId/settings', requireBusinessAccess('settings.manage'
   const before = db.prepare('SELECT * FROM businesses WHERE id = ?').get(bizId) as Record<string, unknown>;
   const now = nowIso();
 
-  db.prepare(`
+  const changedIdentity = Object.entries({
+    name: d.name, address: d.address, locality: d.locality, city: d.city, state: d.state, pin_code: d.pinCode,
+    latitude: d.latitude, longitude: d.longitude,
+  }).some(([key, value]) => value !== undefined && value !== before[key]);
+
+  const review = withTransaction(db, () => {
+    db.prepare(`
     UPDATE businesses SET
       name = COALESCE(?, name),
       description = COALESCE(?, description),
@@ -228,6 +266,10 @@ onboardingRouter.put('/:bizId/settings', requireBusinessAccess('settings.manage'
       email = COALESCE(?, email),
       address = COALESCE(?, address),
       locality = COALESCE(?, locality),
+      city = COALESCE(?, city),
+      state = COALESCE(?, state),
+      latitude = CASE WHEN ? THEN ? ELSE latitude END,
+      longitude = CASE WHEN ? THEN ? ELSE longitude END,
       pin_code = COALESCE(?, pin_code),
       service_area = COALESCE(?, service_area),
       operating_hours_json = COALESCE(?, operating_hours_json),
@@ -247,6 +289,10 @@ onboardingRouter.put('/:bizId/settings', requireBusinessAccess('settings.manage'
     d.email ?? null,
     d.address ?? null,
     d.locality ?? null,
+    d.city ?? null,
+    d.state ?? null,
+    Number(d.latitude !== undefined), d.latitude ?? null,
+    Number(d.longitude !== undefined), d.longitude ?? null,
     d.pinCode ?? null,
     d.serviceArea ?? null,
     d.operatingHours ? JSON.stringify(d.operatingHours) : null,
@@ -272,6 +318,13 @@ onboardingRouter.put('/:bizId/settings', requireBusinessAccess('settings.manage'
     ipAddress: req.ip,
   });
 
+    if (!changedIdentity) return null;
+    db.prepare(`UPDATE branches SET address = ?, locality = ?, city = ?, pin_code = ?, updated_at = ?
+      WHERE business_id = ? AND is_main = 1`).run(d.address ?? String(before.address), d.locality ?? String(before.locality),
+        d.city ?? String(before.city), d.pinCode ?? String(before.pin_code), now, bizId);
+    return requestListingRereview(db, bizId, req.user!.id, now);
+  });
+  if (review) await notifyListingReview(db, bizId, review, 'Mess location or name changed');
   const updated = db.prepare('SELECT * FROM businesses WHERE id = ?').get(bizId);
   res.json({ business: updated });
 });

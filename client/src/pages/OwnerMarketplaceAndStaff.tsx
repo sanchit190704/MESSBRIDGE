@@ -5,13 +5,24 @@ import { useAuth } from '../context/AuthContext';
 import { apiFetch, formatDateIN, formatINR } from '../lib/api';
 import { AlertBanner, LoadingState, Modal, StatusBadge } from '../components/UI';
 
+import { BookingDashboard } from '../components/Bookings';
+import { LocationFields, type Address } from '../components/LocationFields';
+import { ApprovalStatus } from '../components/ApprovalStatus';
+
 export function OwnerMarketplacePage() {
-  const { activeBusiness } = useAuth();
+  const { activeBusiness, refreshAuth, user } = useAuth();
   const bizId = activeBusiness?.business_id;
-  const [tab, setTab] = useState<'enquiries' | 'fees' | 'listing'>('enquiries');
+  const [tab, setTab] = useState<'enquiries' | 'fees' | 'listing' | 'bookings'>(() => {
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    if (requested === 'bookings' && user?.role === 'owner') return 'bookings';
+    return requested === 'listing' ? 'listing' : 'enquiries';
+  });
   const [enquiries, setEnquiries] = useState<Array<Record<string, unknown>>>([]);
   const [fees, setFees] = useState<Array<Record<string, unknown>>>([]);
   const [policy, setPolicy] = useState<Record<string, unknown> | null>(null);
+  const [business, setBusiness] = useState<Record<string, unknown>>({});
+  const [location, setLocation] = useState<Address | null>(null);
+  const [savingListing, setSavingListing] = useState(false);
   const [listing, setListing] = useState<Record<string, unknown> | null>(null);
   const [mealPlans, setMealPlans] = useState<Array<Record<string, unknown>>>([]);
   const [loading, setLoading] = useState(true);
@@ -20,6 +31,7 @@ export function OwnerMarketplacePage() {
 
   // Listing edit
   const [headline, setHeadline] = useState('');
+  const [highlights, setHighlights] = useState('');
   const [timings, setTimings] = useState('');
   const [isPublished, setIsPublished] = useState(false);
   const [isAccepting, setIsAccepting] = useState(true);
@@ -42,16 +54,22 @@ export function OwnerMarketplacePage() {
       const [eRes, fRes, mRes, pRes] = await Promise.all([
         apiFetch<{ enquiries: Array<Record<string, unknown>> }>(`/api/businesses/${bizId}/enquiries`),
         apiFetch<{ fees: Array<Record<string, unknown>>; activePolicy: Record<string, unknown> }>(`/api/businesses/${bizId}/acquisition-fees`),
-        apiFetch<{ listing: Record<string, unknown> }>(`/api/businesses/${bizId}/marketplace`),
+        apiFetch<{ listing: Record<string, unknown>; business: Record<string, unknown> }>(`/api/businesses/${bizId}/marketplace`),
         apiFetch<{ mealPlans: Array<Record<string, unknown>> }>(`/api/businesses/${bizId}/meal-plans/list`),
       ]);
       setEnquiries(eRes.enquiries);
       setFees(fRes.fees);
       setPolicy(fRes.activePolicy);
       setListing(mRes.listing);
+      setBusiness(mRes.business);
+      const b = mRes.business;
+      setLocation({ address: String(b.address ?? ''), locality: String(b.locality ?? ''), city: String(b.city ?? ''),
+        state: String(b.state ?? ''), pinCode: String(b.pin_code ?? ''),
+        latitude: b.latitude == null ? null : Number(b.latitude), longitude: b.longitude == null ? null : Number(b.longitude) });
       setMealPlans(pRes.mealPlans);
       if (mRes.listing) {
         setHeadline(String(mRes.listing.headline || ''));
+        setHighlights((mRes.listing.highlights as string[]).join('\n'));
         setTimings(String(mRes.listing.service_timings || ''));
         setIsPublished(Boolean(mRes.listing.is_published));
         setIsAccepting(Boolean(mRes.listing.is_accepting_customers));
@@ -127,12 +145,19 @@ export function OwnerMarketplacePage() {
 
   const saveListing = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!bizId) return;
+    if (!bizId || savingListing) return;
+    const submitForReview = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'submit';
+    setSavingListing(true);
+    setErr('');
     try {
+      if (location && user?.role === 'owner') {
+        await apiFetch(`/api/businesses/${bizId}/settings`, { method: 'PUT', body: JSON.stringify(location) });
+      }
       await apiFetch(`/api/businesses/${bizId}/marketplace`, {
         method: 'PUT',
         body: JSON.stringify({
           headline,
+          highlights: highlights.split('\n').map((line) => line.trim()).filter(Boolean),
           serviceTimings: timings,
           isPublished,
           isAcceptingCustomers: isAccepting,
@@ -140,10 +165,17 @@ export function OwnerMarketplacePage() {
           trialPrice: Number(trialPrice),
         }),
       });
-      setMsg('Marketplace listing updated.');
-      load();
+      if (submitForReview) {
+        await apiFetch(`/api/businesses/${bizId}/marketplace/submit`, { method: 'POST' });
+        await refreshAuth();
+      }
+      setMsg(submitForReview ? 'Listing submitted for review.' : 'Marketplace listing updated.');
+      if (!submitForReview) await refreshAuth();
+      await load();
     } catch (e) {
       setErr((e as Error).message);
+    } finally {
+      setSavingListing(false);
     }
   };
 
@@ -157,6 +189,7 @@ export function OwnerMarketplacePage() {
           <button onClick={() => setTab('enquiries')} className={`rounded-lg px-3 py-1.5 ${tab === 'enquiries' ? 'bg-white shadow-xs' : 'text-slate-600'}`}>
             Enquiries & Trials ({enquiries.length})
           </button>
+          {user?.role === 'owner' && <button onClick={() => setTab('bookings')} className={`rounded-lg px-3 py-1.5 ${tab === 'bookings' ? 'bg-white shadow-xs' : 'text-slate-600'}`}>Bookings</button>}
           <button onClick={() => setTab('fees')} className={`rounded-lg px-3 py-1.5 ${tab === 'fees' ? 'bg-white shadow-xs' : 'text-slate-600'}`}>
             Acquisition Fee Ledger ({fees.length})
           </button>
@@ -262,22 +295,27 @@ export function OwnerMarketplacePage() {
             </table>
           </div>
         </div>
-      ) : (
+      ) : tab === 'bookings' && bizId ? <BookingDashboard key={bizId} businessId={bizId} /> : (
         <form onSubmit={saveListing} className="max-w-xl rounded-2xl border border-slate-200 bg-white p-6 space-y-4 text-sm">
+          <ApprovalStatus business={business} listing={listing} />
+          {location && user?.role === 'owner' && <LocationFields value={location} onChange={setLocation} />}
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <Store className="h-4 w-4 text-teal-700" /> Views on your listing: <strong>{String(listing?.views_count || 0)}</strong> (always free)
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-700">Marketplace Headline</label>
-            <input value={headline} onChange={(e) => setHeadline(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2" />
+            <input required minLength={3} maxLength={180} value={headline} onChange={(e) => setHeadline(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2" />
           </div>
+          <label className="block text-xs font-medium text-slate-700">Facilities (one per line)
+            <textarea rows={3} value={highlights} onChange={(e) => setHighlights(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2" />
+          </label>
           <div>
             <label className="block text-xs font-medium text-slate-700">Service Timings</label>
             <input value={timings} onChange={(e) => setTimings(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <label className="flex items-center gap-2 text-xs font-medium">
-              <input type="checkbox" checked={isPublished} onChange={(e) => setIsPublished(e.target.checked)} /> Published on Marketplace
+              <input type="checkbox" disabled={business.approval_status !== 'approved'} checked={isPublished} onChange={(e) => setIsPublished(e.target.checked)} /> Published on Marketplace
             </label>
             <label className="flex items-center gap-2 text-xs font-medium">
               <input type="checkbox" checked={isAccepting} onChange={(e) => setIsAccepting(e.target.checked)} /> Accepting New Customers
@@ -287,7 +325,11 @@ export function OwnerMarketplacePage() {
             </label>
             <input type="number" value={trialPrice} onChange={(e) => setTrialPrice(e.target.value)} placeholder="Trial Price ₹" className="rounded-xl border px-3 py-1.5 text-xs" />
           </div>
-          <button type="submit" className="rounded-xl bg-teal-700 px-5 py-2 text-xs font-semibold text-white">Save Listing</button>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={savingListing} className="rounded-xl bg-teal-700 px-5 py-2 text-xs font-semibold text-white">Save Listing</button>
+            {(['pending', 'rejected'].includes(String(business.approval_status))) && (!listing?.submitted_at || business.approval_status === 'rejected') &&
+              <button type="submit" value="submit" disabled={savingListing} className="rounded-xl border px-5 py-2 text-xs font-semibold">Save and Submit for Review</button>}
+          </div>
         </form>
       )}
 

@@ -8,6 +8,9 @@ import { generateCode, generateRandomToken } from '../utils/crypto.js';
 import { addMoney, roundMoney, subMoney } from '../utils/money.js';
 import { logAudit } from '../services/audit.js';
 import { dispatchNotification } from '../services/notifications.js';
+import { acquisitionTerms, recordAcquisitionFee } from '../services/acquisition.js';
+import { listingComplete } from '../services/marketplaceVisibility.js';
+import { notifyListingReview, requestListingRereview } from '../services/listingReview.js';
 import { createUploader } from '../utils/uploads.js';
 import { toCsv } from '../utils/csv.js';
 import { generateFinancialReportPdf } from '../services/pdf.js';
@@ -165,7 +168,7 @@ ownerOpsRouter.get('/marketplace', requireBusinessAccess('marketplace.manage', {
   const bizId = Number(req.params.bizId);
   const db = getDb();
   const listing = db.prepare('SELECT * FROM marketplace_listings WHERE business_id = ?').get(bizId) as Record<string, unknown> | undefined;
-  const biz = db.prepare('SELECT approval_status, verified_badge, slug, accepted_acquisition_policy_at FROM businesses WHERE id = ?').get(bizId);
+  const biz = db.prepare('SELECT approval_status, rejection_reason, verified_badge, slug, accepted_acquisition_policy_at, address, locality, city, state, pin_code, latitude, longitude FROM businesses WHERE id = ?').get(bizId);
   const policyRow = db.prepare("SELECT value_json FROM platform_settings WHERE key = 'acquisition_fee_policy'").get() as { value_json: string } | undefined;
   res.json({
     business: biz,
@@ -182,12 +185,12 @@ ownerOpsRouter.get('/marketplace', requireBusinessAccess('marketplace.manage', {
   });
 });
 
-ownerOpsRouter.put('/marketplace', requireBusinessAccess('marketplace.manage'), (req, res) => {
+ownerOpsRouter.put('/marketplace', requireBusinessAccess('marketplace.manage'), async (req, res) => {
   const bizId = Number(req.params.bizId);
   const schema = z.object({
     isPublished: z.boolean().optional(),
     isAcceptingCustomers: z.boolean().optional(),
-    headline: z.string().max(180).optional(),
+    headline: z.string().trim().min(3).max(180).optional(),
     highlights: z.array(z.string().max(80)).max(10).optional(),
     mealTypes: z.array(z.enum(['breakfast', 'lunch', 'snacks', 'dinner'])).optional(),
     dietaryTags: z.array(z.enum(['veg', 'non_veg', 'veg_nonveg', 'jain', 'egg'])).optional(),
@@ -207,7 +210,14 @@ ownerOpsRouter.put('/marketplace', requireBusinessAccess('marketplace.manage'), 
     .prepare('SELECT MIN(price) as min_price FROM meal_plans WHERE business_id = ? AND is_active = 1 AND is_public = 1 AND is_trial = 0')
     .get(bizId) as { min_price: number | null };
 
-  db.prepare(`
+  const now = nowIso();
+  const review = withTransaction(db, () => {
+    const previous = db.prepare('SELECT headline, highlights_json FROM marketplace_listings WHERE business_id = ?').get(bizId);
+    const edited = (d.headline !== undefined && d.headline !== previous?.headline) ||
+      (d.highlights !== undefined && JSON.stringify(d.highlights) !== previous?.highlights_json);
+    const canPublish = d.isPublished && db.prepare(`SELECT 1 FROM businesses b JOIN marketplace_listings ml ON ml.business_id = b.id
+      WHERE b.id = ? AND b.approval_status = 'approved' AND ${listingComplete}`).get(bizId);
+    db.prepare(`
     UPDATE marketplace_listings SET
       is_published = COALESCE(?, is_published),
       is_accepting_customers = COALESCE(?, is_accepting_customers),
@@ -222,7 +232,7 @@ ownerOpsRouter.put('/marketplace', requireBusinessAccess('marketplace.manage'), 
       updated_at = ?
     WHERE business_id = ?
   `).run(
-    d.isPublished !== undefined ? (d.isPublished ? 1 : 0) : null,
+    d.isPublished === undefined ? null : Number(Boolean(canPublish)),
     d.isAcceptingCustomers !== undefined ? (d.isAcceptingCustomers ? 1 : 0) : null,
     d.headline ?? null,
     d.highlights ? JSON.stringify(d.highlights) : null,
@@ -232,14 +242,16 @@ ownerOpsRouter.put('/marketplace', requireBusinessAccess('marketplace.manage'), 
     d.trialAvailable !== undefined ? (d.trialAvailable ? 1 : 0) : null,
     d.trialPrice !== undefined ? roundMoney(d.trialPrice) : null,
     minPlan.min_price,
-    nowIso(),
+    now,
     bizId
-  );
-
-  res.json({ ok: true });
+    );
+    return edited ? requestListingRereview(db, bizId, req.user!.id, now) : null;
+  });
+  if (review) await notifyListingReview(db, bizId, review, 'Mess listing details changed');
+  res.json({ ok: true, reviewRequested: Boolean(review) });
 });
 
-ownerOpsRouter.post('/marketplace/photos', requireBusinessAccess('marketplace.manage'), uploadPhoto.single('photo'), (req, res) => {
+ownerOpsRouter.post('/marketplace/photos', requireBusinessAccess('marketplace.manage'), uploadPhoto.single('photo'), async (req, res) => {
   if (!req.file) {
     res.status(400).json({ error: 'Photo file is required' });
     return;
@@ -250,12 +262,13 @@ ownerOpsRouter.post('/marketplace/photos', requireBusinessAccess('marketplace.ma
   const photos: string[] = JSON.parse(row.photos_json || '[]');
   const url = `/uploads/public-media/${path.basename(req.file.path)}`;
   photos.push(url);
-  db.prepare('UPDATE marketplace_listings SET photos_json = ?, updated_at = ? WHERE business_id = ?').run(
-    JSON.stringify(photos),
-    nowIso(),
-    bizId
-  );
-  res.json({ photoUrl: url, photos });
+  const now = nowIso();
+  const review = withTransaction(db, () => {
+    db.prepare('UPDATE marketplace_listings SET photos_json = ?, updated_at = ? WHERE business_id = ?').run(JSON.stringify(photos), now, bizId);
+    return requestListingRereview(db, bizId, req.user!.id, now);
+  });
+  if (review) await notifyListingReview(db, bizId, review, 'Mess listing photographs changed');
+  res.json({ photoUrl: url, photos, reviewRequested: Boolean(review) });
 });
 
 // --- OWNER ENQUIRIES & REFERRAL CONVERSION ---
@@ -363,6 +376,12 @@ ownerOpsRouter.post('/enquiries/:enqId/convert', requireBusinessAccess('marketpl
     res.status(409).json({ error: 'Enquiry has already been converted.' });
     return;
   }
+  if (db.prepare(`SELECT 1 FROM bookings WHERE business_id = ? AND booking_status IN ('pending','accepted','payment_pending','confirmed','active')
+    AND preferred_start_date >= ? AND customer_phone = replace(replace(replace(?, '+91', ''), '-', ''), ' ', '')`)
+    .get(bizId, todayIST(), enq.customer_phone)) {
+    res.status(409).json({ error: 'This enquiry has an open booking. Use Bookings to manage the conversion.' });
+    return;
+  }
   if (enq.status === 'cancelled') {
     res.status(400).json({ error: 'Cancelled enquiries cannot be converted.' });
     return;
@@ -383,9 +402,16 @@ ownerOpsRouter.post('/enquiries/:enqId/convert', requireBusinessAccess('marketpl
 
   // Check if customer already existed in this business BEFORE this enquiry!
   const existingCustomer = db
-    .prepare('SELECT id, branch_id, created_at FROM customers WHERE business_id = ? AND phone = ? AND deleted_at IS NULL')
+    .prepare(`SELECT id, branch_id, created_at FROM customers WHERE business_id = ? AND deleted_at IS NULL
+      AND replace(replace(replace(phone, '+91', ''), '-', ''), ' ', '') = replace(replace(replace(?, '+91', ''), '-', ''), ' ', '')`)
     .get(bizId, enq.customer_phone) as { id: number; branch_id: number; created_at: string } | undefined;
 
+  if (existingCustomer && db.prepare(`SELECT 1 FROM bookings bk JOIN customer_subscriptions s ON s.id = bk.subscription_id
+      WHERE bk.customer_id = ? AND s.status IN ('active','paused','overdue') AND s.end_date > ? AND s.start_date < ?`)
+      .get(existingCustomer.id, d.joiningDate, addDaysISO(d.joiningDate, plan.duration_days))) {
+    res.status(409).json({ error: 'This customer already has a booking subscription for these dates' });
+    return;
+  }
   const isPreExistingCustomer = Boolean(existingCustomer && existingCustomer.created_at < enq.created_at);
   const withinWindow = d.joiningDate <= enq.attribution_expires_at;
 
@@ -472,9 +498,8 @@ ownerOpsRouter.post('/enquiries/:enqId/convert', requireBusinessAccess('marketpl
     );
 
     // Determine Acquisition Fee eligibility under active policy
-    const activeModel: string = policy.activeModel === 'monthly_active_20' ? 'monthly_active_20' : 'one_time_100';
-    const baseFee = activeModel === 'monthly_active_20' ? Number(policy.monthlyActivePerCustomerInr || 20) : Number(policy.oneTimeFeeInr || 100);
-    const billingMonth = today.slice(0, 7);
+    const terms = acquisitionTerms(policy, today);
+    const baseFee = terms.amount;
 
     let verificationStatus: string = 'pending_verification';
     let finalFee = baseFee;
@@ -491,22 +516,9 @@ ownerOpsRouter.post('/enquiries/:enqId/convert', requireBusinessAccess('marketpl
       verificationStatus = 'verified_payable';
     }
 
-    // Prevent duplicate fee for same customer & model & billing month
-    const existingFee = db
-      .prepare('SELECT id FROM acquisition_fees WHERE business_id = ? AND customer_id = ? AND policy_model = ? AND billing_month = ?')
-      .get(bizId, customerId, activeModel, billingMonth) as { id: number } | undefined;
-
-    let acquisitionFee = null;
-    if (!existingFee) {
-      const feeCode = generateCode('ACQ');
-      const feeInfo = db
-        .prepare(`
-          INSERT INTO acquisition_fees (fee_number, business_id, enquiry_id, customer_id, policy_model, billing_month, base_amount, final_amount, verification_status, payment_status, owner_confirmed_at, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
-        `)
-        .run(feeCode, bizId, enq.id, customerId, activeModel, billingMonth, baseFee, finalFee, verificationStatus, now, now, now);
-      acquisitionFee = db.prepare('SELECT * FROM acquisition_fees WHERE id = ?').get(Number(feeInfo.lastInsertRowid));
-    }
+    const acquisitionFee = recordAcquisitionFee(db, {
+      businessId: bizId, customerId, enquiryId: enq.id, terms, finalFee, verificationStatus, now,
+    });
 
     logAudit(db, {
       actorUserId: req.user!.id,

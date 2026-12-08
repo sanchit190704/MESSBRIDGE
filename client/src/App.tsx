@@ -1,21 +1,30 @@
 import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoadingState } from './components/UI';
-import { MarketplaceHome } from './pages/MarketplaceHome';
-import { MessProfilePage } from './pages/MessProfilePage';
 import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from './pages/AuthPages';
-import { OwnerOnboardingPage } from './pages/OwnerOnboardingPage';
-import { OwnerDashboardPage } from './pages/OwnerDashboardPage';
-import { CustomersPage } from './pages/CustomersPage';
-import { BillingPage } from './pages/BillingPage';
-import { AttendancePage } from './pages/AttendancePage';
-import { MenusAnnouncementsPage } from './pages/MenusAnnouncementsPage';
-import { AccountingPage, InventoryPage } from './pages/AccountingInventoryPages';
-import { OwnerMarketplacePage, SaasSubscriptionPage, StaffBranchesPage } from './pages/OwnerMarketplaceAndStaff';
-import { CustomerPortalPage } from './pages/CustomerPortalPage';
-import { AdminConsolePage } from './pages/AdminConsolePage';
-import { NotificationsPage, PrivacyPolicyPage, SupportPage, TermsPage } from './pages/NotificationsSupportLegal';
+
+const MarketplaceHome = React.lazy(() => import('./pages/MarketplaceHome').then((module) => ({ default: module.MarketplaceHome })));
+const MessProfilePage = React.lazy(() => import('./pages/MessProfilePage').then((module) => ({ default: module.MessProfilePage })));
+const OwnerOnboardingPage = React.lazy(() => import('./pages/OwnerOnboardingPage').then((module) => ({ default: module.OwnerOnboardingPage })));
+const OwnerDashboardPage = React.lazy(() => import('./pages/OwnerDashboardPage').then((module) => ({ default: module.OwnerDashboardPage })));
+const CustomersPage = React.lazy(() => import('./pages/CustomersPage').then((module) => ({ default: module.CustomersPage })));
+const BillingPage = React.lazy(() => import('./pages/BillingPage').then((module) => ({ default: module.BillingPage })));
+const AttendancePage = React.lazy(() => import('./pages/AttendancePage').then((module) => ({ default: module.AttendancePage })));
+const MenusAnnouncementsPage = React.lazy(() => import('./pages/MenusAnnouncementsPage').then((module) => ({ default: module.MenusAnnouncementsPage })));
+const AccountingPage = React.lazy(() => import('./pages/AccountingInventoryPages').then((module) => ({ default: module.AccountingPage })));
+const InventoryPage = React.lazy(() => import('./pages/AccountingInventoryPages').then((module) => ({ default: module.InventoryPage })));
+const OwnerMarketplacePage = React.lazy(() => import('./pages/OwnerMarketplaceAndStaff').then((module) => ({ default: module.OwnerMarketplacePage })));
+const SaasSubscriptionPage = React.lazy(() => import('./pages/OwnerMarketplaceAndStaff').then((module) => ({ default: module.SaasSubscriptionPage })));
+const StaffBranchesPage = React.lazy(() => import('./pages/OwnerMarketplaceAndStaff').then((module) => ({ default: module.StaffBranchesPage })));
+const CustomerPortalPage = React.lazy(() => import('./pages/CustomerPortalPage').then((module) => ({ default: module.CustomerPortalPage })));
+const NotificationsPage = React.lazy(() => import('./pages/NotificationsSupportLegal').then((module) => ({ default: module.NotificationsPage })));
+const PrivacyPolicyPage = React.lazy(() => import('./pages/NotificationsSupportLegal').then((module) => ({ default: module.PrivacyPolicyPage })));
+const SupportPage = React.lazy(() => import('./pages/NotificationsSupportLegal').then((module) => ({ default: module.SupportPage })));
+const TermsPage = React.lazy(() => import('./pages/NotificationsSupportLegal').then((module) => ({ default: module.TermsPage })));
+const LandingPage = React.lazy(() => import('./pages/LandingPage').then((module) => ({ default: module.LandingPage })));
+
+const AdminConsolePage = React.lazy(async () => ({ default: (await import('./pages/AdminConsolePage')).AdminConsolePage }));
 
 function ProtectedRoute({
   roles,
@@ -26,18 +35,41 @@ function ProtectedRoute({
 }) {
   const { user, loading } = useAuth();
   if (loading) return <LoadingState message="Checking session..." />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to={roles?.length === 1 && roles[0] === 'super_admin' ? '/admin/login' : '/login'} replace />;
   if (roles && !roles.includes(user.role)) return <Navigate to="/" replace />;
   return <>{children}</>;
+}
+
+function RouteScroll() {
+  const { pathname, hash } = useLocation();
+  const navigation = useNavigationType();
+  React.useEffect(() => {
+    if (!hash) { if (navigation !== 'POP') window.scrollTo(0, 0); return; }
+    const id = hash.slice(1);
+    const findSection = () => {
+      const section = document.getElementById(id);
+      if (!section) return false;
+      section.scrollIntoView();
+      return true;
+    };
+    if (findSection()) return;
+    const observer = new MutationObserver(() => { if (findSection()) observer.disconnect(); });
+    observer.observe(document.getElementById('root')!, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [pathname, hash, navigation]);
+  return null;
 }
 
 export function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <RouteScroll />
+        <React.Suspense fallback={<LoadingState message="Loading MessBridge…" />}>
         <Routes>
           {/* Public Marketplace & Legal */}
-          <Route path="/" element={<MarketplaceHome />} />
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/discover" element={<MarketplaceHome />} />
           <Route path="/mess/:slug" element={<MessProfilePage />} />
           <Route path="/privacy" element={<PrivacyPolicyPage />} />
           <Route path="/terms" element={<TermsPage />} />
@@ -74,12 +106,14 @@ export function App() {
           <Route path="/portal" element={<ProtectedRoute roles={['customer', 'super_admin']}><CustomerPortalPage /></ProtectedRoute>} />
 
           {/* Super Admin Console */}
-          <Route path="/admin" element={<ProtectedRoute roles={['super_admin']}><AdminConsolePage /></ProtectedRoute>} />
+          <Route path="/admin/login" element={<LoginPage admin />} />
+          <Route path="/admin" element={<ProtectedRoute roles={['super_admin']}><React.Suspense fallback={<LoadingState />}><AdminConsolePage /></React.Suspense></ProtectedRoute>} />
 
           {/* Shared Authenticated */}
           <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
           <Route path="/support" element={<ProtectedRoute><SupportPage /></ProtectedRoute>} />
         </Routes>
+        </React.Suspense>
       </BrowserRouter>
     </AuthProvider>
   );

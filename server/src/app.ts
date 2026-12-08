@@ -15,11 +15,13 @@ import { attendanceRouter } from './routes/attendance.js';
 import { menusRouter } from './routes/menus.js';
 import { accountingRouter } from './routes/accounting.js';
 import { staffRouter } from './routes/staff.js';
+import { geocodingRouter } from './routes/geocoding.js';
 import { marketplaceRouter } from './routes/marketplace.js';
 import { ownerOpsRouter } from './routes/ownerOperations.js';
 import { portalRouter } from './routes/portal.js';
 import { notificationsRouter } from './routes/notifications.js';
 import { supportRouter } from './routes/support.js';
+import { customerBookingsRouter, ownerBookingsRouter } from './routes/bookings.js';
 import { adminRouter } from './routes/admin.js';
 
 export function createApp() {
@@ -68,7 +70,9 @@ export function createApp() {
 
   // Routes
   app.use('/api/auth', authRouter);
+  app.use('/api/geocoding', geocodingRouter);
   app.use('/api/marketplace', marketplaceRouter);
+  app.use('/api/portal/bookings', customerBookingsRouter);
   app.use('/api/portal', portalRouter);
   app.use('/api/notifications', notificationsRouter);
   app.use('/api/support', supportRouter);
@@ -83,6 +87,7 @@ export function createApp() {
   app.use('/api/businesses/:bizId', menusRouter);
   app.use('/api/businesses/:bizId', accountingRouter);
   app.use('/api/businesses/:bizId', staffRouter);
+  app.use('/api/businesses/:bizId/bookings', ownerBookingsRouter);
   app.use('/api/businesses/:bizId', ownerOpsRouter);
 
   // Serve built frontend in production

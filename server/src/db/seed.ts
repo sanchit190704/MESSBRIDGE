@@ -90,7 +90,7 @@ export const ROLE_PERMISSION_PRESETS: Record<string, string[]> = {
   general_staff: ['customers.view', 'attendance.view', 'attendance.mark', 'menus.view'],
 };
 
-export function seedDatabase(db: DatabaseSync = getDb()): { seeded: boolean } {
+export function seedDatabase(db: DatabaseSync = getDb(), fixtureAdminPassword?: string): { seeded: boolean } {
   runMigrations(db);
 
   const existingUsers = db.prepare('SELECT COUNT(*) as cnt FROM users').get() as { cnt: number };
@@ -112,7 +112,7 @@ export function seedDatabase(db: DatabaseSync = getDb()): { seeded: boolean } {
     `);
 
     const adminId = Number(
-      insUser.run('Platform Super Admin', 'admin@messbridge.local', '9800000001', demoPassHash, 'super_admin', now, now, now, now).lastInsertRowid
+      insUser.run('Platform Super Admin', 'admin@messbridge.local', '9800000001', hashPassword(fixtureAdminPassword || generateRandomToken(32)), 'super_admin', now, now, now, now).lastInsertRowid
     );
     const owner1Id = Number(
       insUser.run('Rajesh Deshmukh', 'rajesh@annapurna.local', '9823011111', demoPassHash, 'owner', now, now, now, now).lastInsertRowid

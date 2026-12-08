@@ -1,3 +1,4 @@
+import { LocationFields, type Address } from '../components/LocationFields';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, HelpCircle } from 'lucide-react';
@@ -9,22 +10,21 @@ import { AlertBanner } from '../components/UI';
 export function OwnerOnboardingPage() {
   const { activeBusiness, refreshAuth, setActiveBusinessId } = useAuth();
   const navigate = useNavigate();
-  const [step, setStep] = useState<number>(activeBusiness ? Math.max(2, activeBusiness.onboarding_step || 2) : 1);
+  const [step, setStep] = useState<number>(activeBusiness ? Math.min(4, Math.max(2, activeBusiness.onboarding_step || 2)) : 1);
   const [bizId, setBizId] = useState<number | null>(activeBusiness?.business_id ?? null);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
 
   // Step 1: Business Registration
+  const [working, setWorking] = useState(false);
   const [name, setName] = useState('');
   const [category, setCategory] = useState<'mess' | 'hostel_mess' | 'pg_mess' | 'tiffin' | 'canteen'>('mess');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [address, setAddress] = useState('');
-  const [locality, setLocality] = useState('Dharampeth');
-  const [pinCode, setPinCode] = useState('440010');
+  const [location, setLocation] = useState<Address>({ address: '', locality: '', city: 'Nagpur', state: 'Maharashtra', pinCode: '', latitude: null, longitude: null });
   const [description, setDescription] = useState('');
   const [planCode, setPlanCode] = useState('starter');
-  const [acceptPolicy, setAcceptPolicy] = useState(true);
+  const [acceptPolicy, setAcceptPolicy] = useState(false);
 
   // Step 2: Meal Plan
   const [planName, setPlanName] = useState('Monthly Veg Lunch + Dinner');
@@ -37,10 +37,12 @@ export function OwnerOnboardingPage() {
   const [menuItemsText, setMenuItemsText] = useState('Phulka Chapati, Dal Tadka, Jeera Rice, Paneer Sabzi');
 
   // Step 4: Verification doc & CSV import
-  const [csvText, setCsvText] = useState('full_name,phone,dietary_preference\nSample Student,9823099999,veg');
+  const [csvText, setCsvText] = useState('');
 
   const createBusiness = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (working) return;
+    setWorking(true);
     setErr('');
     try {
       const res = await apiFetch<{ id: number; message: string }>('/api/businesses/register', {
@@ -50,11 +52,7 @@ export function OwnerOnboardingPage() {
           category,
           phone,
           email,
-          address,
-          locality,
-          city: 'Nagpur',
-          state: 'Maharashtra',
-          pinCode,
+          ...location,
           description,
           planCode,
           acceptTerms: true,
@@ -68,6 +66,8 @@ export function OwnerOnboardingPage() {
       setStep(2);
     } catch (e) {
       setErr((e as Error).message);
+    } finally {
+      setWorking(false);
     }
   };
 
@@ -147,7 +147,8 @@ export function OwnerOnboardingPage() {
   };
 
   const importAndFinish = async () => {
-    if (!bizId) return;
+    if (!bizId || working) return;
+    setWorking(true);
     setErr('');
     try {
       if (csvText.trim()) {
@@ -160,10 +161,13 @@ export function OwnerOnboardingPage() {
         method: 'PUT',
         body: JSON.stringify({ onboardingCompleted: true, onboardingStep: 5 }),
       });
+      await apiFetch(`/api/businesses/${bizId}/marketplace/submit`, { method: 'POST' });
       await refreshAuth();
       navigate('/app');
     } catch (e) {
       setErr((e as Error).message);
+    } finally {
+      setWorking(false);
     }
   };
 
@@ -217,18 +221,7 @@ export function OwnerOnboardingPage() {
                   <label className="block text-xs font-medium text-slate-700">Business Email *</label>
                   <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700">Street Address *</label>
-                  <input required value={address} onChange={(e) => setAddress(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700">Nagpur Locality *</label>
-                  <input required value={locality} onChange={(e) => setLocality(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700">PIN Code *</label>
-                  <input required value={pinCode} onChange={(e) => setPinCode(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
-                </div>
+                <div className="sm:col-span-2"><LocationFields value={location} onChange={setLocation} /></div>
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700">Description</label>
@@ -243,10 +236,10 @@ export function OwnerOnboardingPage() {
                 </select>
               </div>
               <label className="flex items-start gap-2 text-xs text-slate-600">
-                <input type="checkbox" checked={acceptPolicy} onChange={(e) => setAcceptPolicy(e.target.checked)} className="mt-0.5" />
+                <input type="checkbox" required checked={acceptPolicy} onChange={(e) => setAcceptPolicy(e.target.checked)} className="mt-0.5" />
                 <span>I acknowledge the separate Marketplace Acquisition Fee Policy (₹100 one-time per verified new paying marketplace conversion; views & enquiries are free).</span>
               </label>
-              <button type="submit" className="w-full rounded-xl bg-teal-700 py-2.5 text-sm font-semibold text-white">
+              <button type="submit" disabled={working} className="w-full rounded-xl bg-teal-700 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
                 Save Business & Continue
               </button>
             </form>
@@ -313,7 +306,7 @@ export function OwnerOnboardingPage() {
                 <label className="block text-xs font-medium text-slate-700">Quick CSV Customer Import (optional)</label>
                 <textarea rows={4} value={csvText} onChange={(e) => setCsvText(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 p-3 font-mono text-xs" />
               </div>
-              <button onClick={importAndFinish} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 py-2.5 text-sm font-semibold text-white">
+              <button onClick={importAndFinish} disabled={working} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 py-2.5 text-sm font-semibold text-white">
                 <CheckCircle2 className="h-4 w-4" /> Finish Setup & Open Owner Dashboard
               </button>
             </div>

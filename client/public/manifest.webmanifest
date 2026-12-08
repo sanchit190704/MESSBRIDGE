@@ -4,8 +4,8 @@
   "description": "Manage mess subscriptions, attendance, billing, menus, inventory, and discover messes across Nagpur.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#0f766e",
+  "background_color": "#fbf6ee",
+  "theme_color": "#772715",
   "orientation": "portrait-primary",
   "icons": [
     {
@@ -24,7 +24,7 @@
   "shortcuts": [
     {
       "name": "Browse Messes",
-      "url": "/",
+      "url": "/discover",
       "description": "Discover nearby messes and tiffins in Nagpur"
     },
     {

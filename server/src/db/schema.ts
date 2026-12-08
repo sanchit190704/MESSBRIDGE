@@ -920,5 +920,49 @@ CREATE TABLE IF NOT EXISTS web_push_subscriptions (
 );
 CREATE INDEX IF NOT EXISTS idx_push_subs_user ON web_push_subscriptions(user_id);
 `,
+  },  {
+    version: 3,
+    name: 'marketplace_reviews_and_bookings',
+    sql: `
+ALTER TABLE marketplace_listings ADD COLUMN submitted_at TEXT;
+UPDATE marketplace_listings SET submitted_at = updated_at
+WHERE business_id IN (SELECT id FROM businesses WHERE approval_status = 'pending' AND onboarding_completed = 1);
+CREATE TABLE bookings (
+  id INTEGER PRIMARY KEY,
+  booking_code TEXT NOT NULL UNIQUE,
+  business_id INTEGER NOT NULL REFERENCES businesses(id),
+  customer_user_id INTEGER NOT NULL REFERENCES users(id),
+  meal_plan_id INTEGER NOT NULL REFERENCES meal_plans(id),
+  customer_id INTEGER REFERENCES customers(id),
+  subscription_id INTEGER UNIQUE REFERENCES customer_subscriptions(id),
+  payment_id INTEGER UNIQUE REFERENCES payments(id),
+  enquiry_id INTEGER REFERENCES enquiries(id),
+  customer_name TEXT NOT NULL,
+  customer_phone TEXT NOT NULL,
+  customer_email TEXT,
+  preferred_start_date TEXT NOT NULL,
+  duration_days INTEGER NOT NULL,
+  plan_price DECIMAL(12,2) NOT NULL,
+  deposit_amount DECIMAL(12,2) NOT NULL,
+  plan_name TEXT NOT NULL,
+  payment_method TEXT NOT NULL CHECK(payment_method IN ('cash','upi','bank_transfer')),
+  customer_notes TEXT,
+  rejection_reason TEXT,
+  booking_status TEXT NOT NULL DEFAULT 'pending' CHECK(booking_status IN
+    ('pending','accepted','rejected','payment_pending','confirmed','active','completed','cancelled','expired')),
+  terms_accepted_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  accepted_at TEXT,
+  confirmed_at TEXT,
+  cancelled_at TEXT
+);
+CREATE UNIQUE INDEX bookings_open ON bookings(business_id, customer_user_id)
+  WHERE booking_status IN ('pending','accepted','payment_pending','confirmed','active');
+CREATE UNIQUE INDEX bookings_open_phone ON bookings(business_id, customer_phone)
+  WHERE booking_status IN ('pending','accepted','payment_pending','confirmed','active');
+CREATE INDEX bookings_customer ON bookings(customer_user_id, id);
+CREATE INDEX bookings_business ON bookings(business_id, booking_status, created_at);
+`,
   },
 ];

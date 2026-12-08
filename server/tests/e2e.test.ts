@@ -122,7 +122,7 @@ let app: ExpressApp;
 
 test.before(() => {
   runMigrations();
-  seedDatabase();
+  seedDatabase(getDb(), 'test-admin-fixture-password');
   app = createApp();
 });
 
@@ -139,9 +139,9 @@ test('End-to-End Mess SaaS, Marketplace, RBAC, Billing, Inventory, Accounting & 
   const outsiderOwner = new TestClient(app);
 
   // 1. Login Super Admin (seeded)
-  const admLogin = await admin.req('/api/auth/login', {
+  const admLogin = await admin.req('/api/auth/admin/login', {
     method: 'POST',
-    body: JSON.stringify({ identifier: 'admin@messbridge.local', password: 'Demo@12345' }),
+    body: JSON.stringify({ identifier: 'admin@messbridge.local', password: 'test-admin-fixture-password' }),
   });
   assert.equal(admLogin.status, 200);
 
@@ -201,14 +201,39 @@ test('End-to-End Mess SaaS, Marketplace, RBAC, Billing, Inventory, Accounting & 
   });
   assert.equal(dupBiz.status, 409);
 
-  // 3. Super Admin approves & verifies business
+  // 3. Complete and submit onboarding; pending listings stay private.
+  assert.equal((await owner.req(`/api/businesses/${bizId}/settings`, {
+    method: 'PUT', body: JSON.stringify({ onboardingCompleted: true }),
+  })).status, 200);
+  assert.equal((await owner.req(`/api/businesses/${bizId}/marketplace/submit`, { method: 'POST' })).status, 200);
+  assert.equal((await owner.req(`/api/marketplace/listings/${bizSlug}`)).status, 404);
+  assert.equal((await owner.req(`/api/admin/businesses/${bizId}/status`, {
+    method: 'POST', body: JSON.stringify({ approvalStatus: 'approved' }),
+  })).status, 403);
+
+  const reviewDetails = await admin.req(`/api/admin/businesses/${bizId}/details`);
+  assert.equal(reviewDetails.status, 200);
+  assert.ok((reviewDetails.body as { business: { submitted_at: string } }).business.submitted_at);
+  const reject = await admin.req(`/api/admin/businesses/${bizId}/status`, {
+    method: 'POST', body: JSON.stringify({ approvalStatus: 'rejected', requestChanges: true, reason: 'Verify the street address' }),
+  });
+  assert.equal(reject.status, 200);
+  assert.equal((await owner.req(`/api/marketplace/listings/${bizSlug}`)).status, 404);
+  assert.equal((await owner.req(`/api/businesses/${bizId}/settings`, {
+    method: 'PUT', body: JSON.stringify({ address: '10 Kingsway Road, Sadar', latitude: 21.159, longitude: 79.079 }),
+  })).status, 200);
+  assert.equal((await owner.req(`/api/businesses/${bizId}/marketplace/submit`, { method: 'POST' })).status, 200);
+
+  // Super Admin approves & publishes the listing.
   const appRes = await admin.req(`/api/admin/businesses/${bizId}/status`, {
     method: 'POST',
     body: JSON.stringify({ approvalStatus: 'approved', verifiedBadge: true }),
   });
   assert.equal(appRes.status, 200);
 
-  // Publish on marketplace
+  assert.equal((await owner.req(`/api/marketplace/listings/${bizSlug}`)).status, 200);
+
+  // Update public listing preferences
   const pubMkt = await owner.req(`/api/businesses/${bizId}/marketplace`, {
     method: 'PUT',
     body: JSON.stringify({ isPublished: true, isAcceptingCustomers: true, trialAvailable: true, trialPrice: 110 }),
@@ -460,6 +485,21 @@ test('End-to-End Mess SaaS, Marketplace, RBAC, Billing, Inventory, Accounting & 
   assert.equal(resAdmin.status, 200);
   assert.equal((resAdmin.body as { finalAmount: number }).finalAmount, 0);
 
+  assert.equal((await admin.req(`/api/admin/businesses/${bizId}/status`, {
+    method: 'POST', body: JSON.stringify({ approvalStatus: 'suspended' }),
+  })).status, 400);
+  assert.equal((await admin.req(`/api/admin/businesses/${bizId}/status`, {
+    method: 'POST', body: JSON.stringify({ approvalStatus: 'suspended', reason: 'Review in progress' }),
+  })).status, 200);
+  assert.equal((await student.req(`/api/marketplace/listings/${bizSlug}`)).status, 404);
+  assert.equal((await student.req('/api/marketplace/enquiries', {
+    method: 'POST', body: JSON.stringify({ businessId: bizId, customerName: 'Siddharth Verma', customerPhone: '9823444000' }),
+  })).status, 404);
+  assert.equal((await admin.req(`/api/admin/businesses/${bizId}/status`, {
+    method: 'POST', body: JSON.stringify({ approvalStatus: 'approved' }),
+  })).status, 200);
+  assert.equal((await student.req(`/api/marketplace/listings/${bizSlug}`)).status, 200);
+
   // 21. Super Admin dashboard separates Software Subscriptions vs Marketplace Acquisition
   const admDash = await admin.req('/api/admin/dashboard');
   assert.equal(admDash.status, 200);
@@ -471,6 +511,7 @@ test('End-to-End Mess SaaS, Marketplace, RBAC, Billing, Inventory, Accounting & 
     method: 'POST',
     body: JSON.stringify({ identifier: 'sunita@vidarbha.local', password: 'Demo@12345' }),
   });
+  assert.equal((await outsiderOwner.req(`/api/businesses/${bizId}/bookings`)).status, 403);
   const crossBiz = await outsiderOwner.req(`/api/businesses/${bizId}/customers`);
   assert.equal(crossBiz.status, 403);
 
@@ -550,4 +591,160 @@ test('End-to-End Mess SaaS, Marketplace, RBAC, Billing, Inventory, Accounting & 
   assert.equal(bkpRes.status, 200);
   const bkpFile = path.join(config.backupDir, (bkpRes.body as { fileName: string }).fileName);
   assert.ok(fs.existsSync(bkpFile));
+});
+
+test('Dedicated admin sign-in and paid marketplace bookings', async () => {
+  const owner = new TestClient(app);
+  const admin = new TestClient(app);
+  const customer = new TestClient(app);
+  const anonymous = new TestClient(app);
+  const outsider = new TestClient(app);
+  const send = (client: TestClient, url: string, body: object, method = 'POST') =>
+    client.req(url, { method, body: JSON.stringify(body) });
+
+  const db = getDb();
+  const plan = db.prepare(`SELECT p.id, p.business_id, p.price, p.deposit_amount, b.slug FROM meal_plans p
+    JOIN businesses b ON b.id = p.business_id JOIN users u ON u.id = b.owner_user_id
+    WHERE u.email = 'rajesh@annapurna.local' AND p.is_active = 1 AND p.is_public = 1 AND p.price > 0 ORDER BY p.id LIMIT 1`).get()!;
+  const bizId = Number(plan.business_id);
+  const listings = '/api/marketplace/listings';
+  const profile = `${listings}/${plan.slug}`;
+  const actions = `/api/businesses/${bizId}/bookings`;
+  const decision = `/api/admin/businesses/${bizId}/status`;
+
+  assert.equal((await send(anonymous, '/api/auth/admin/login', { identifier: 'rajesh@annapurna.local', password: 'Demo@12345' })).status, 401);
+  assert.equal((await send(anonymous, '/api/auth/admin/login', { identifier: 'admin@messbridge.local', password: 'invalid' })).status, 401);
+  assert.equal((await send(anonymous, decision, { approvalStatus: 'approved' })).status, 401);
+  const registration = { fullName: 'Booking Customer', phone: '9787000933', email: 'booking.customer@example.test',
+    password: 'test-customer-password', role: 'customer', acceptTerms: true };
+  assert.equal((await send(anonymous, '/api/auth/register', { ...registration, role: 'super_admin' })).status, 400);
+  const customerRegistration = await send(customer, '/api/auth/register', registration);
+  assert.equal(customerRegistration.status, 201);
+  const customerUserId = (customerRegistration.body as { user: { id: number } }).user.id;
+  assert.equal((await customer.req('/api/admin/businesses')).status, 403);
+  assert.equal((await send(owner, '/api/auth/login', { identifier: 'rajesh@annapurna.local', password: 'Demo@12345' })).status, 200);
+  assert.equal((await send(outsider, '/api/auth/login', { identifier: 'sunita@vidarbha.local', password: 'Demo@12345' })).status, 200);
+  assert.equal((await send(admin, '/api/auth/admin/login', { identifier: 'admin@messbridge.local', password: 'test-admin-fixture-password' })).status, 200);
+
+  const { todayIST } = await import('../src/utils/date.js');
+  const form = { businessId: bizId, mealPlanId: Number(plan.id), expectedPrice: Number(plan.price),
+    expectedDeposit: Number(plan.deposit_amount), customerName: registration.fullName, customerPhone: registration.phone,
+    customerEmail: registration.email, preferredStartDate: todayIST(), paymentMethod: 'upi', acceptTerms: true };
+  const create = (body = form) => send(customer, '/api/portal/bookings', body);
+  const operate = (id: number, body: object, client = owner) => send(client, `${actions}/${id}/actions`, body);
+  assert.equal((await send(anonymous, '/api/portal/bookings', form)).status, 401);
+  assert.equal((await create({ ...form, expectedPrice: 1 })).status, 409);
+  assert.equal((await create({ ...form, mealPlanId: 99999 })).status, 409);
+  assert.equal((await create({ ...form, preferredStartDate: '2080-02-30' })).status, 400);
+
+  const favorite = `/api/marketplace/favourites/${bizId}`;
+  assert.equal((await send(customer, favorite, {})).status, 200);
+  assert.equal((await send(owner, `/api/businesses/${bizId}/marketplace`, { isPublished: false }, 'PUT')).status, 200);
+  assert.equal((await create()).status, 409);
+  assert.equal((await customer.req(profile)).status, 404);
+  assert.equal((await customer.req(profile)).headers['cache-control'], 'no-store');
+  const favorites = await customer.req('/api/marketplace/favourites');
+  assert.deepEqual((favorites.body as { favourites: unknown[] }).favourites, []);
+  assert.deepEqual((await send(customer, '/api/marketplace/compare', { businessIds: [bizId] })).body, { comparison: [] });
+  assert.equal((await send(owner, `/api/businesses/${bizId}/marketplace`, { isPublished: true }, 'PUT')).status, 200);
+
+  const rejectedResult = await create();
+  assert.equal(rejectedResult.status, 201);
+  const rejectedId = (rejectedResult.body as { id: number }).id;
+  assert.equal((await operate(rejectedId, { action: 'reject', reason: 'No seats on that date' })).status, 200);
+  assert.equal(db.prepare('SELECT rejection_reason FROM bookings WHERE id = ?').get(rejectedId)?.rejection_reason, 'No seats on that date');
+  const cancelledResult = await create();
+  assert.equal(cancelledResult.status, 201);
+  const cancelledId = (cancelledResult.body as { id: number }).id;
+  assert.equal((await send(customer, `/api/portal/bookings/${cancelledId}/cancel`, {})).status, 200);
+  assert.equal(db.prepare('SELECT booking_status FROM bookings WHERE id = ?').get(cancelledId)?.booking_status, 'cancelled');
+
+  const enquiry = await send(customer, '/api/marketplace/enquiries', {
+    businessId: bizId, mealPlanId: Number(plan.id), customerName: registration.fullName, customerPhone: registration.phone,
+  });
+  assert.equal(enquiry.status, 201);
+  const enquiryId = (enquiry.body as { enquiry: { id: number } }).enquiry.id;
+  const pending = await create();
+  assert.equal(pending.status, 201, JSON.stringify(pending.body));
+  const { id, bookingCode } = pending.body as { id: number; bookingCode: string };
+  assert.equal((await create()).status, 409);
+  assert.equal((await operate(id, { action: 'accept' }, outsider)).status, 403);
+  assert.equal((await outsider.req(actions)).status, 403);
+  assert.equal((await operate(id, { action: 'record_payment', method: 'upi', reference: 'PAY-BOOKING-1', verifiedReceipt: true })).status, 409);
+  assert.equal((await operate(id, { action: 'accept' })).status, 200);
+  assert.equal((await operate(id, { action: 'request_payment' })).status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM acquisition_fees WHERE enquiry_id = ?').get(enquiryId)?.n, 0);
+  assert.equal((await operate(id, { action: 'join' })).status, 409);
+  assert.equal((await operate(id, { action: 'record_payment', method: 'upi', reference: 'PAY-BOOKING-1' })).status, 400);
+  const payment = { action: 'record_payment', method: 'upi', reference: 'PAY-BOOKING-1', verifiedReceipt: true };
+  const paid = await operate(id, payment);
+  assert.equal(paid.status, 200, JSON.stringify(paid.body));
+  assert.equal((await operate(id, payment)).status, 409);
+  assert.equal((await send(customer, `/api/portal/bookings/${id}/cancel`, {})).status, 409);
+  assert.equal((await send(owner, `/api/businesses/${bizId}/enquiries/${enquiryId}/convert`, { mealPlanId: Number(plan.id) })).status, 409);
+  assert.equal((await operate(id, { action: 'join' })).status, 200);
+
+  const result = db.prepare(`SELECT bk.booking_status, bk.customer_id, bk.payment_id, p.verification_status, p.amount,
+    s.status AS subscription_status FROM bookings bk JOIN customer_subscriptions s ON s.id = bk.subscription_id
+    JOIN payments p ON p.id = bk.payment_id WHERE bk.id = ?`).get(id)!;
+  assert.equal(result.booking_status, 'active');
+  assert.equal(result.subscription_status, 'active');
+  assert.equal(result.verification_status, 'recorded_manual');
+  assert.equal(result.amount, Number(plan.price) + Number(plan.deposit_amount));
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customers WHERE business_id = ? AND user_id = ?').get(bizId, customerUserId)?.n, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM customer_subscriptions WHERE customer_id = ?').get(result.customer_id)?.n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM acquisition_fees WHERE enquiry_id = ? AND verification_status = 'verified_payable'").get(enquiryId)?.n, 1);
+  assert.ok(db.prepare("SELECT 1 FROM notifications WHERE user_id = ? AND title = 'Subscription activated' AND body = ?").get(customerUserId, bookingCode));
+  assert.ok(db.prepare(`SELECT 1 FROM notifications n JOIN businesses b ON b.owner_user_id = n.user_id
+    WHERE b.id = ? AND n.title = 'New booking received' AND n.body = ?`).get(bizId, bookingCode));
+  assert.equal((await customer.req(`/api/portal/payments/${result.payment_id}/receipt/pdf`)).status, 200);
+  assert.equal((await customer.req('/api/portal/bookings')).status, 200);
+  assert.equal((await owner.req(`${actions}?status=active&q=${bookingCode}`)).status, 200);
+  const history = await owner.req(`${actions}/${id}/history`);
+  assert.equal(history.status, 200);
+  assert.ok((history.body as { history: Array<{ action: string }> }).history.some(({ action }) => action === 'booking.record_payment'));
+});
+
+test('Location lookup validates input, maps provider results, and keeps the key on the server', async (t) => {
+  const owner = new TestClient(app);
+  const anonymous = new TestClient(app);
+  const credentials = { identifier: 'rajesh@annapurna.local', password: 'Demo@12345' };
+  assert.equal((await owner.req('/api/auth/login', { method: 'POST', body: JSON.stringify(credentials) })).status, 200);
+  assert.equal((await anonymous.req('/api/geocoding?q=Sadar')).status, 401);
+
+  const priorKey = process.env.GEOAPIFY_API_KEY;
+  delete process.env.GEOAPIFY_API_KEY;
+  assert.equal((await owner.req('/api/geocoding?q=Sadar')).status, 503);
+  process.env.GEOAPIFY_API_KEY = 'test-provider-key';
+  t.after(() => {
+    if (priorKey === undefined) delete process.env.GEOAPIFY_API_KEY;
+    else process.env.GEOAPIFY_API_KEY = priorKey;
+  });
+  assert.equal((await owner.req('/api/geocoding/reverse?lat=100&lon=79')).status, 400);
+  const upstream = t.mock.method(globalThis, 'fetch', async (url: string) => {
+    const request = new URL(url);
+    assert.equal(request.hostname, 'api.geoapify.com');
+    if (request.pathname.endsWith('/reverse')) {
+      assert.equal(request.searchParams.get('lat'), '21.159');
+      assert.equal(request.searchParams.get('lon'), '79.079');
+    } else {
+      assert.equal(request.searchParams.get('text'), 'Sadar, Nagpur');
+      assert.equal(request.searchParams.get('filter'), 'countrycode:in');
+    }
+    return Response.json({ results: [{
+      formatted: 'Sadar, Nagpur, Maharashtra 440001', address_line1: 'Kingsway Road',
+      suburb: 'Sadar', city: 'Nagpur', state: 'Maharashtra', postcode: '440001', lat: 21.159, lon: 79.079,
+    }] });
+  });
+  const lookup = await owner.req('/api/geocoding?q=Sadar&city=Nagpur');
+  assert.equal(lookup.status, 200);
+  assert.equal(upstream.mock.callCount(), 1);
+  assert.deepEqual(lookup.body, { locations: [{
+    label: 'Sadar, Nagpur, Maharashtra 440001', address: 'Kingsway Road', locality: 'Sadar',
+    city: 'Nagpur', state: 'Maharashtra', pinCode: '440001', latitude: 21.159, longitude: 79.079,
+  }] });
+  assert.equal((await owner.req('/api/geocoding?q=Sadar&city=Nagpur')).status, 429);
+  await new Promise((resolve) => setTimeout(resolve, 270));
+  assert.equal((await owner.req('/api/geocoding/reverse?lat=21.159&lon=79.079')).status, 200);
+  assert.equal(upstream.mock.callCount(), 2);
 });

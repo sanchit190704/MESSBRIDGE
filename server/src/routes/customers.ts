@@ -18,7 +18,7 @@ function nextCustomerCode(db: import('node:sqlite').DatabaseSync, bizId: number)
   return `CUS-${String(row.cnt + 1).padStart(4, '0')}`;
 }
 
-function checkCustomerPlanLimit(db: import('node:sqlite').DatabaseSync, bizId: number, addingCount = 1): string | null {
+export function checkCustomerPlanLimit(db: import('node:sqlite').DatabaseSync, bizId: number, addingCount = 1): string | null {
   const plan = db
     .prepare(`
       SELECT sp.customer_limit, sp.name

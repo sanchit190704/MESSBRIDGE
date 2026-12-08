@@ -13,6 +13,7 @@
     "start": "node --env-file-if-exists=.env dist/server/index.js",
     "migrate": "node --env-file-if-exists=.env node_modules/tsx/dist/cli.mjs server/src/db/migrate.ts",
     "seed": "node --env-file-if-exists=.env node_modules/tsx/dist/cli.mjs server/src/db/seed.ts",
+    "create-admin": "node --env-file-if-exists=.env node_modules/tsx/dist/cli.mjs server/src/scripts/createAdmin.ts",
     "backup": "node --env-file-if-exists=.env node_modules/tsx/dist/cli.mjs server/src/scripts/backup.ts",
     "restore-check": "node --env-file-if-exists=.env node_modules/tsx/dist/cli.mjs server/src/scripts/restoreCheck.ts",
     "test": "node --env-file-if-exists=.env node_modules/tsx/dist/cli.mjs --test server/tests/*.test.ts"
@@ -21,6 +22,7 @@
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "express": "^4.21.2",
+    "gsap": "^3.15.1",
     "helmet": "^8.1.0",
     "lucide-react": "^0.475.0",
     "multer": "^1.4.5-lts.2",

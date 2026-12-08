@@ -11,8 +11,7 @@ if (!fs.existsSync(config.backupDir)) {
 const files = fs
   .readdirSync(config.backupDir)
   .filter((f) => f.endsWith('.sqlite'))
-  .sort()
-  .reverse();
+  .sort((a, b) => fs.statSync(path.join(config.backupDir, b)).mtimeMs - fs.statSync(path.join(config.backupDir, a)).mtimeMs);
 
 if (files.length === 0) {
   console.error('No backup .sqlite files found. Run `npm run backup` first.');

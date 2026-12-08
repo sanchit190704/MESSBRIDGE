@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./food.css";
 
 @layer base {
   body {

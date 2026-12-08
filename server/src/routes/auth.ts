@@ -127,7 +127,7 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
-authRouter.post('/login', rateLimit(60_000, 20, 'auth-login'), (req, res) => {
+authRouter.post(['/login', '/admin/login'], rateLimit(60_000, 20, 'auth-login'), (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Phone/email and password are required' });
@@ -157,8 +157,8 @@ authRouter.post('/login', rateLimit(60_000, 20, 'auth-login'), (req, res) => {
       }
     | undefined;
 
-  if (!user || user.deleted_at) {
-    logSecurityEvent(db, 'login_unknown_identifier', 'info', { identifier }, null, req.ip);
+  if (!user || user.deleted_at || (req.path === '/admin/login' && user.role !== 'super_admin')) {
+    logSecurityEvent(db, 'login_unknown_identifier', 'info', {}, null, req.ip);
     res.status(401).json({ error: 'Invalid credentials' });
     return;
   }
@@ -195,7 +195,11 @@ authRouter.post('/login', rateLimit(60_000, 20, 'auth-login'), (req, res) => {
     'UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_login_at = ?, updated_at = ? WHERE id = ?'
   ).run(now, now, user.id);
 
-  const session = createSessionForUser(user.id, req.ip, req.get('user-agent'));
+  const session = withTransaction(db, () => {
+    const prior = req.cookies?.[SESSION_COOKIE_NAME];
+    if (typeof prior === 'string') db.prepare('UPDATE sessions SET revoked_at = ? WHERE token_hash = ?').run(now, sha256(prior));
+    return createSessionForUser(user.id, req.ip, req.get('user-agent'));
+  });
   setSessionCookie(res, session.rawToken, session.expiresAt);
 
   res.json({
@@ -284,9 +288,9 @@ authRouter.post('/forgot-password', rateLimit(60_000, 10, 'auth-forgot'), async 
   }
   const db = getDb();
   const user = db
-    .prepare("SELECT id, email, full_name FROM users WHERE (LOWER(COALESCE(email,'')) = ? OR phone = ?) AND deleted_at IS NULL")
+    .prepare("SELECT id, email, full_name, role FROM users WHERE (LOWER(COALESCE(email,'')) = ? OR phone = ?) AND deleted_at IS NULL")
     .get(identifier, String(req.body?.identifier || '').trim()) as
-    | { id: number; email: string | null; full_name: string }
+    | { id: number; email: string | null; full_name: string; role: string }
     | undefined;
 
   if (user) {
@@ -300,14 +304,15 @@ authRouter.post('/forgot-password', rateLimit(60_000, 10, 'auth-forgot'), async 
       userId: user.id,
       type: 'security_password_reset',
       title: 'Password Reset Requested',
-      body: `A password reset was requested for your account. Reset link: ${config.appUrl}/reset-password?token=${rawReset}`,
-      channels: ['email', 'in_app'],
+      body: 'A password reset was requested for your account.',
+      emailBody: `A password reset was requested for your account. Reset link: ${config.appUrl}/reset-password?token=${rawReset}`,
+      channels: ['email'],
     });
     logSecurityEvent(db, 'password_reset_requested', 'info', { userId: user.id }, user.id, req.ip);
 
     res.json({
       message: 'If an account matches that contact, password reset instructions have been issued.',
-      ...(config.isProduction ? {} : { devResetToken: rawReset }),
+      ...(config.isProduction || user.role === 'super_admin' ? {} : { devResetToken: rawReset }),
     });
     return;
   }

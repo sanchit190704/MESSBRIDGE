@@ -8,7 +8,10 @@ import { generateCode } from '../utils/crypto.js';
 import { dispatchNotification } from '../services/notifications.js';
 import { createUploader } from '../utils/uploads.js';
 
+import { publicListing } from '../services/marketplaceVisibility.js';
+
 export const marketplaceRouter = Router();
+marketplaceRouter.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 const uploadComplaintImg = createUploader('complaints', false);
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -55,7 +58,7 @@ marketplaceRouter.get('/listings', (req, res) => {
   const userLat = req.query.lat ? Number(req.query.lat) : null;
   const userLng = req.query.lng ? Number(req.query.lng) : null;
 
-  const where = ["b.approval_status = 'approved'", 'b.deleted_at IS NULL', 'ml.is_published = 1'];
+  const where = [publicListing];
   const params: Array<string | number> = [];
 
   if (city) {
@@ -108,7 +111,7 @@ marketplaceRouter.get('/listings', (req, res) => {
     const mealTypes: string[] = JSON.parse(String(r.meal_types_json || '[]'));
     const dietaryTags: string[] = JSON.parse(String(r.dietary_tags_json || '[]'));
     const distanceKm =
-      userLat !== null && userLng !== null && r.latitude && r.longitude
+      userLat !== null && userLng !== null && Number.isFinite(userLat) && Number.isFinite(userLng) && r.latitude != null && r.longitude != null
         ? haversineKm(userLat, userLng, Number(r.latitude), Number(r.longitude))
         : null;
 
@@ -179,7 +182,7 @@ marketplaceRouter.get('/listings/:slug', (req, res) => {
              ml.meal_types_json, ml.dietary_tags_json, ml.service_timings, ml.trial_available, ml.trial_price, ml.photos_json
       FROM businesses b
       JOIN marketplace_listings ml ON ml.business_id = b.id
-      WHERE b.slug = ? AND b.approval_status = 'approved' AND b.deleted_at IS NULL AND ml.is_published = 1
+      WHERE b.slug = ? AND ${publicListing}
     `)
     .get(slug) as Record<string, unknown> | undefined;
 
@@ -256,7 +259,7 @@ marketplaceRouter.post('/compare', (req, res) => {
              COALESCE((SELECT AVG(r.rating) FROM reviews r WHERE r.business_id = b.id AND r.moderation_status = 'approved'), 0) as avg_rating
       FROM businesses b
       JOIN marketplace_listings ml ON ml.business_id = b.id
-      WHERE b.id IN (${placeholders}) AND b.approval_status = 'approved' AND ml.is_published = 1
+      WHERE b.id IN (${placeholders}) AND ${publicListing}
     `)
     .all(...ids);
 
@@ -280,7 +283,7 @@ marketplaceRouter.get('/favourites', requireAuth, (req, res) => {
       FROM marketplace_favourites f
       JOIN businesses b ON b.id = f.business_id
       JOIN marketplace_listings ml ON ml.business_id = b.id
-      WHERE f.user_id = ?
+      WHERE f.user_id = ? AND ${publicListing}
       ORDER BY f.id DESC
     `)
     .all(req.user!.id);
@@ -290,6 +293,10 @@ marketplaceRouter.get('/favourites', requireAuth, (req, res) => {
 marketplaceRouter.post('/favourites/:bizId', requireAuth, (req, res) => {
   const bizId = Number(req.params.bizId);
   const db = getDb();
+  if (!db.prepare(`SELECT 1 FROM businesses b JOIN marketplace_listings ml ON ml.business_id = b.id WHERE b.id = ? AND ${publicListing}`).get(bizId)) {
+    res.status(404).json({ error: 'Mess listing not found' });
+    return;
+  }
   db.prepare('INSERT OR IGNORE INTO marketplace_favourites (user_id, business_id, created_at) VALUES (?, ?, ?)').run(
     req.user!.id,
     bizId,
@@ -327,7 +334,7 @@ marketplaceRouter.post('/enquiries', rateLimit(60_000, 15, 'mkt-enq'), async (re
   const d = parsed.data;
   const db = getDb();
   const biz = db
-    .prepare("SELECT id, owner_user_id, name FROM businesses WHERE id = ? AND approval_status = 'approved' AND deleted_at IS NULL")
+    .prepare(`SELECT b.id, b.owner_user_id, b.name FROM businesses b JOIN marketplace_listings ml ON ml.business_id = b.id WHERE b.id = ? AND ${publicListing} AND ml.is_accepting_customers = 1`)
     .get(d.businessId) as { id: number; owner_user_id: number; name: string } | undefined;
   if (!biz) {
     res.status(404).json({ error: 'Approved business not found' });
@@ -341,6 +348,10 @@ marketplaceRouter.post('/enquiries', rateLimit(60_000, 15, 'mkt-enq'), async (re
   const windowDays = Number(policy.attributionWindowDays || 30);
   const today = todayIST();
   const attributionExpires = addDaysISO(today, windowDays);
+  if (d.mealPlanId && !db.prepare('SELECT 1 FROM meal_plans WHERE id = ? AND business_id = ? AND is_active = 1 AND is_public = 1').get(d.mealPlanId, biz.id)) {
+    res.status(400).json({ error: 'Meal plan is unavailable' });
+    return;
+  }
   const cleanPhone = d.customerPhone.trim();
   const now = nowIso();
 
@@ -414,6 +425,10 @@ marketplaceRouter.post('/reviews', requireAuth, (req, res) => {
   const d = parsed.data;
   const db = getDb();
 
+  if (!db.prepare(`SELECT 1 FROM businesses b JOIN marketplace_listings ml ON ml.business_id = b.id WHERE b.id = ? AND ${publicListing}`).get(d.businessId)) {
+    res.status(404).json({ error: 'Mess listing not found' });
+    return;
+  }
   // Check eligibility: must be a linked customer or have an enquiry/trial with this business
   const cust = db
     .prepare('SELECT id FROM customers WHERE business_id = ? AND user_id = ? AND deleted_at IS NULL')

@@ -5,7 +5,9 @@ import { ApiError, apiFetch, setCsrfToken } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { AlertBanner } from '../components/UI';
 
-export function LoginPage() {
+export function LoginPage({ admin = false }: { admin?: boolean }) {
+  const [searchParams] = useSearchParams();
+  const [showPassword, setShowPassword] = useState(false);
   const { refreshAuth } = useAuth();
   const navigate = useNavigate();
   const [identifier, setIdentifier] = useState('');
@@ -17,7 +19,7 @@ export function LoginPage() {
     setLoading(true);
     setErr('');
     try {
-      const login = () => apiFetch<{ user: { role: string } }>('/api/auth/login', {
+      const login = () => apiFetch<{ user: { role: string } }>(admin ? '/api/auth/admin/login' : '/api/auth/login', {
         method: 'POST',
         body: JSON.stringify({ identifier: id, password: pwd }),
       });
@@ -38,7 +40,10 @@ export function LoginPage() {
       await refreshAuth();
       if (res.user.role === 'super_admin') navigate('/admin');
       else if (res.user.role === 'owner' || res.user.role === 'staff') navigate('/app');
-      else navigate('/portal');
+      else {
+        const next = searchParams.get('next');
+        navigate(next && /^\/mess\/[a-z0-9-]+$/.test(next) ? next : '/portal');
+      }
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -50,8 +55,8 @@ export function LoginPage() {
     <PublicLayout>
       <div className="mx-auto max-w-md px-4 py-12">
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          <h1 className="text-xl font-bold text-slate-900">Sign In to MessBridge</h1>
-          <p className="mt-1 text-xs text-slate-500">Access your mess console, student portal, or admin dashboard.</p>
+          <h1 className="text-xl font-bold text-slate-900">{admin ? 'Admin Portal' : 'Sign In to MessBridge'}</h1>
+          {!admin && <p className="mt-1 text-xs text-slate-500">Access your mess console or student portal.</p>}
 
           <div className="mt-4">
             <AlertBanner type="error" message={err} onClose={() => setErr('')} />
@@ -65,9 +70,11 @@ export function LoginPage() {
             className="space-y-4"
           >
             <div>
-              <label className="block text-xs font-medium text-slate-700">Phone Number or Email</label>
+              <label htmlFor="login-identifier" className="block text-xs font-medium text-slate-700">Phone Number or Email</label>
               <input
                 required
+                id="login-identifier"
+                autoComplete="username"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 placeholder="e.g. 9823011111 or email"
@@ -75,15 +82,18 @@ export function LoginPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Password</label>
+              <label htmlFor="login-password" className="block text-xs font-medium text-slate-700">Password</label>
               <input
                 required
-                type="password"
+                id="login-password"
+                autoComplete="current-password"
+                type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
               />
             </div>
+            <button type="button" className="text-xs text-teal-700" aria-controls="login-password" onClick={() => setShowPassword(!showPassword)}>{showPassword ? 'Hide password' : 'Show password'}</button>
             <button
               disabled={loading}
               type="submit"
@@ -95,10 +105,10 @@ export function LoginPage() {
 
           <div className="mt-4 flex items-center justify-between text-xs">
             <Link to="/forgot-password" className="text-teal-700 hover:underline">Forgot password?</Link>
-            <Link to="/register" className="font-semibold text-teal-700 hover:underline">Create account</Link>
+            {!admin && <Link to="/register" className="font-semibold text-teal-700 hover:underline">Create account</Link>}
           </div>
 
-          {import.meta.env.DEV && (
+          {!admin && import.meta.env.DEV && (
             <div className="mt-6 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-xs">
               <div className="font-semibold text-slate-700 mb-2">Dev Seeded Accounts (Password: Demo@12345)</div>
               <div className="grid grid-cols-2 gap-1.5">
@@ -110,9 +120,6 @@ export function LoginPage() {
                 </button>
                 <button type="button" onClick={() => doLogin('aarav@student.local', 'Demo@12345')} className="rounded bg-white border px-2 py-1 text-left hover:bg-teal-50">
                   Customer (Aarav)
-                </button>
-                <button type="button" onClick={() => doLogin('admin@messbridge.local', 'Demo@12345')} className="rounded bg-white border px-2 py-1 text-left hover:bg-teal-50">
-                  Super Admin
                 </button>
               </div>
             </div>

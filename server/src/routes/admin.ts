@@ -11,6 +11,8 @@ import { dispatchNotification } from '../services/notifications.js';
 import { toCsv } from '../utils/csv.js';
 import { config } from '../config.js';
 
+import { listingComplete, publicListing } from '../services/marketplaceVisibility.js';
+
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireRole('super_admin'));
 
@@ -23,7 +25,10 @@ adminRouter.get('/dashboard', (_req, res) => {
     .prepare(`
       SELECT COUNT(*) as total_businesses,
              SUM(CASE WHEN approval_status = 'approved' THEN 1 ELSE 0 END) as approved_businesses,
-             SUM(CASE WHEN approval_status = 'pending' THEN 1 ELSE 0 END) as pending_verification,
+             SUM(CASE WHEN approval_status = 'pending' AND EXISTS (SELECT 1 FROM marketplace_listings ml WHERE ml.business_id = businesses.id AND ml.submitted_at IS NOT NULL) THEN 1 ELSE 0 END) as pending_verification,
+             SUM(CASE WHEN approval_status = 'rejected' THEN 1 ELSE 0 END) as rejected_businesses,
+             (SELECT COUNT(*) FROM businesses b JOIN marketplace_listings ml ON ml.business_id = b.id WHERE ${publicListing}) as published_listings,
+             (SELECT COUNT(*) FROM bookings) as total_bookings,
              SUM(CASE WHEN approval_status = 'suspended' THEN 1 ELSE 0 END) as suspended_accounts
       FROM businesses WHERE deleted_at IS NULL
     `)
@@ -140,6 +145,11 @@ adminRouter.get('/dashboard', (_req, res) => {
     },
     platformOperations: {
       approvedBusinesses: bizStats.approved_businesses || 0,
+      rejectedBusinesses: bizStats.rejected_businesses || 0,
+      publishedListings: bizStats.published_listings || 0,
+      totalBookings: bizStats.total_bookings || 0,
+      totalCustomers: Number(db.prepare('SELECT COUNT(*) AS count FROM customers WHERE deleted_at IS NULL').get()?.count || 0),
+      platformRevenue: addMoney(saasSubInvoiceStats.collected_total, acqFeeStats.fees_collected),
       pendingVerification: bizStats.pending_verification || 0,
       suspendedAccounts: bizStats.suspended_accounts || 0,
       openSupportTickets: openTickets,
@@ -156,7 +166,7 @@ adminRouter.get('/businesses', (_req, res) => {
     .prepare(`
       SELECT b.*, u.full_name as owner_name, u.phone as owner_phone, u.email as owner_email,
              bs.status as subscription_status, sp.name as plan_name,
-             ml.is_published, ml.featured_rank, ml.views_count,
+             ml.is_published, ml.submitted_at, ml.featured_rank, ml.views_count,
              (SELECT COUNT(*) FROM customers c WHERE c.business_id = b.id AND c.deleted_at IS NULL) as customer_count
       FROM businesses b
       JOIN users u ON u.id = b.owner_user_id
@@ -178,8 +188,9 @@ adminRouter.post('/businesses/:bizId/status', async (req, res) => {
     approvalStatus: z.enum(['approved', 'rejected', 'suspended', 'deactivated', 'pending']),
     verifiedBadge: z.boolean().optional(),
     featuredRank: z.number().int().min(0).max(100).optional(),
-    reason: z.string().max(400).optional(),
-  });
+    reason: z.string().trim().max(400).optional(),
+    requestChanges: z.literal(true).optional(),
+  }).refine((data) => !data.requestChanges || data.approvalStatus === 'rejected');
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid status change' });
@@ -187,7 +198,7 @@ adminRouter.post('/businesses/:bizId/status', async (req, res) => {
   }
   const d = parsed.data;
   const db = getDb();
-  const biz = db.prepare('SELECT * FROM businesses WHERE id = ?').get(bizId) as
+  const biz = db.prepare('SELECT * FROM businesses WHERE id = ? AND deleted_at IS NULL').get(bizId) as
     | { id: number; owner_user_id: number; name: string; approval_status: string }
     | undefined;
   if (!biz) {
@@ -195,6 +206,16 @@ adminRouter.post('/businesses/:bizId/status', async (req, res) => {
     return;
   }
 
+  if ((['rejected', 'suspended'].includes(d.approvalStatus) || d.requestChanges) && !d.reason) {
+    res.status(400).json({ error: 'A reason is required' });
+    return;
+  }
+  const publish = d.approvalStatus === 'approved' && biz.approval_status !== 'approved';
+  if (publish && !db.prepare(`SELECT 1 FROM businesses b JOIN marketplace_listings ml ON ml.business_id = b.id
+      WHERE b.id = ? AND ${listingComplete} AND (b.approval_status = 'pending' AND ml.submitted_at IS NOT NULL OR b.approval_status IN ('suspended','deactivated'))`).get(bizId)) {
+    res.status(409).json({ error: 'The owner must complete and submit the listing before approval' });
+    return;
+  }
   const now = nowIso();
   withTransaction(db, () => {
     db.prepare(`
@@ -206,6 +227,9 @@ adminRouter.post('/businesses/:bizId/status', async (req, res) => {
       WHERE id = ?
     `).run(d.approvalStatus, d.verifiedBadge !== undefined ? (d.verifiedBadge ? 1 : 0) : null, d.reason ?? null, now, bizId);
 
+    if (publish || d.approvalStatus !== 'approved') {
+      db.prepare('UPDATE marketplace_listings SET is_published = ?, updated_at = ? WHERE business_id = ?').run(Number(publish), now, bizId);
+    }
     if (d.featuredRank !== undefined) {
       db.prepare('UPDATE marketplace_listings SET featured_rank = ?, updated_at = ? WHERE business_id = ?').run(
         d.featuredRank,
@@ -217,7 +241,7 @@ adminRouter.post('/businesses/:bizId/status', async (req, res) => {
     logAudit(db, {
       actorUserId: req.user!.id,
       businessId: bizId,
-      action: `admin.business_${d.approvalStatus}`,
+      action: d.requestChanges ? 'admin.business_changes_requested' : `admin.business_${d.approvalStatus}`,
       entityType: 'business',
       entityId: bizId,
       before: { approval_status: biz.approval_status },
@@ -231,12 +255,33 @@ adminRouter.post('/businesses/:bizId/status', async (req, res) => {
     userId: biz.owner_user_id,
     businessId: bizId,
     type: 'business_status_changed',
-    title: `${biz.name} Status: ${d.approvalStatus.toUpperCase()}`,
+    title: d.requestChanges ? 'Listing changes requested' : `${biz.name} Status: ${d.approvalStatus.toUpperCase()}`,
     body: d.reason ? `Reason: ${d.reason}` : `Your business verification status is now ${d.approvalStatus}.`,
     linkUrl: '/app',
   });
 
   res.json({ ok: true, approvalStatus: d.approvalStatus });
+});
+
+adminRouter.get('/businesses/:bizId/details', (req, res) => {
+  const db = getDb();
+  const id = Number(req.params.bizId);
+  const business = db.prepare(`SELECT b.*, u.full_name AS owner_name, u.email AS owner_email, u.phone AS owner_phone,
+    ml.submitted_at, ml.is_published, ml.headline, ml.photos_json, ml.highlights_json, ml.service_timings
+    FROM businesses b JOIN users u ON u.id = b.owner_user_id
+    LEFT JOIN marketplace_listings ml ON ml.business_id = b.id WHERE b.id = ? AND b.deleted_at IS NULL`).get(id);
+  if (!business) {
+    res.status(404).json({ error: 'Business not found' });
+    return;
+  }
+  res.json({
+    business,
+    plans: db.prepare('SELECT * FROM meal_plans WHERE business_id = ? ORDER BY id').all(id),
+    documents: db.prepare('SELECT id, doc_type, file_name, status, created_at FROM business_documents WHERE business_id = ?').all(id),
+    decisions: db.prepare(`SELECT a.action, a.before_json, a.after_json, a.reason, a.created_at, u.full_name AS admin_name
+      FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
+      WHERE a.business_id = ? AND a.action LIKE 'admin.business_%' ORDER BY a.id DESC`).all(id),
+  });
 });
 
 adminRouter.get('/documents/:docId/download', (req, res) => {
@@ -249,6 +294,7 @@ adminRouter.get('/documents/:docId/download', (req, res) => {
     return;
   }
   const safeName = path.basename(doc.file_name).replace(/["\r\n\\]/g, '_');
+  res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Content-Type', doc.mime_type);
   res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
   fs.createReadStream(doc.storage_path).pipe(res);

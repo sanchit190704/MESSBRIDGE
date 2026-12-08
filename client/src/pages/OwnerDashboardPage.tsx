@@ -4,7 +4,9 @@ import { ArrowRight, AlertTriangle, Calendar, IndianRupee, Users, Store, Sparkle
 import { AppShell } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch, formatDateIN, formatINR, monthStartIST, todayIST } from '../lib/api';
-import { LoadingState, StatCard, StatusBadge, AlertBanner } from '../components/UI';
+import { DashboardSkeleton, MetricBars, StatCard, StatusBadge, AlertBanner } from '../components/UI';
+
+import { OwnerApprovalPanel } from '../components/ApprovalStatus';
 
 export function OwnerDashboardPage() {
   const { activeBusiness } = useAuth();
@@ -67,6 +69,7 @@ export function OwnerDashboardPage() {
 
   return (
     <AppShell title="Business Overview" breadcrumb={`${activeBusiness.business_name} • ${activeBusiness.approval_status.toUpperCase()}`}>
+      <OwnerApprovalPanel businessId={activeBusiness.business_id} />
       <AlertBanner type="error" message={err} onClose={() => setErr('')} />
 
       {/* Filters + Quick Actions */}
@@ -98,9 +101,10 @@ export function OwnerDashboardPage() {
       </div>
 
       {loading ? (
-        <LoadingState />
+        <DashboardSkeleton />
       ) : (
         <div className="space-y-6">
+          {headcount.length > 0 && <MetricBars title="Today’s attendance by meal" values={headcount.map((meal) => ({ label: meal.meal_slot, value: meal.cnt }))} />}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               label="Today's Collections"

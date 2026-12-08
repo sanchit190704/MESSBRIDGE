@@ -1,10 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import { MessGallery, PublicMenuBoard } from '../components/MessDining';
+import { magnetic } from '../components/FoodMotion';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { MapPin, Clock, CheckCircle2, Star, ExternalLink, Flag, Send } from 'lucide-react';
 import { PublicLayout } from '../components/Layout';
 import { apiFetch, formatDateIN, formatINR } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { AlertBanner, LoadingState, Modal } from '../components/UI';
+
+import { BookingForm } from '../components/Bookings';
 
 export function MessProfilePage() {
   const { slug } = useParams();
@@ -15,6 +19,8 @@ export function MessProfilePage() {
     menus: Array<Record<string, unknown>>;
     reviews: Array<Record<string, unknown>>;
   } | null>(null);
+  const listingRequest = useRef<AbortController | null>(null);
+  const [bookingPlan, setBookingPlan] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
@@ -39,26 +45,40 @@ export function MessProfilePage() {
   const [cmpTitle, setCmpTitle] = useState('');
   const [cmpDesc, setCmpDesc] = useState('');
 
-  const load = async () => {
+  useEffect(() => {
+    setBookingPlan(null);
+    setErr('');
     setLoading(true);
-    try {
-      const res = await apiFetch<typeof data>(`/api/marketplace/listings/${slug}`);
-      setData(res);
-      if (user) {
-        setCustName(user.full_name);
-        setCustPhone(user.phone || '');
-        setCustEmail(user.email || '');
+    const load = async () => {
+      listingRequest.current?.abort();
+      const controller = new AbortController();
+      listingRequest.current = controller;
+      try {
+        const result = await apiFetch<typeof data>(`/api/marketplace/listings/${slug}`, { signal: controller.signal });
+        if (!controller.signal.aborted) setData(result);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setData(null);
+        setBookingPlan(null);
+        setErr((error as Error).message);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  };
+    };
+    const refresh = () => { if (document.visibilityState === 'visible') void load(); };
+    void load();
+    window.addEventListener('focus', refresh);
+    return () => {
+      listingRequest.current?.abort();
+      window.removeEventListener('focus', refresh);
+    };
+  }, [slug, user?.id]);
 
   useEffect(() => {
-    load();
-  }, [slug, user]);
+    setCustName(user?.full_name || '');
+    setCustPhone(user?.phone || '');
+    setCustEmail(user?.email || '');
+  }, [user]);
 
   const submitEnquiry = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -151,18 +171,23 @@ export function MessProfilePage() {
   }
 
   const L = data.listing;
-  const mapsUrl = L.latitude && L.longitude
+  const photos = (Array.isArray(L.photos) ? L.photos : []).filter((photo): photo is string => typeof photo === 'string' && Boolean(photo));
+  const mapsUrl = L.latitude != null && L.longitude != null
     ? `https://www.google.com/maps/search/?api=1&query=${L.latitude},${L.longitude}`
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${L.address}, ${L.locality}, ${L.city}`)}`;
 
   return (
     <PublicLayout>
-      <div className="mx-auto max-w-7xl px-4 py-6">
+      <div className="food-shell food-profile py-6">
         <AlertBanner type="error" message={err} onClose={() => setErr('')} />
         <AlertBanner type="success" message={msg} onClose={() => setMsg('')} />
 
+        <div className="mb-5 flex flex-wrap gap-2" aria-label="Mess profile sections">
+          <a className="food-button food-button--light" href="#meal-plans">Meal plans</a><a className="food-button food-button--light" href="#menu">Menu</a><a className="food-button food-button--light" href="#reviews">Reviews</a>
+        </div>
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2 space-y-6">
+            <MessGallery key={slug} name={String(L.name)} photos={photos} />
             {/* Header Card */}
             <div className="rounded-2xl border border-slate-200 bg-white p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -180,7 +205,7 @@ export function MessProfilePage() {
                       {L.is_accepting_customers ? 'Accepting Admissions' : 'Temporarily Full'}
                     </span>
                   </div>
-                  <h1 className="mt-2 text-2xl font-extrabold text-slate-900">{String(L.name)}</h1>
+                  <h1 className="food-profile-title mt-2">{String(L.name)}</h1>
                   <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600">
                     <MapPin className="h-4 w-4 text-teal-700" />
                     {String(L.address)}, {String(L.locality)}, {String(L.city)} - {String(L.pin_code)}
@@ -223,11 +248,11 @@ export function MessProfilePage() {
             </div>
 
             {/* Meal Plans */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <div id="meal-plans" className="food-panel">
               <h2 className="text-lg font-bold text-slate-900">Meal Plans & Pricing</h2>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {data.mealPlans.map((p) => (
-                  <div key={String(p.id)} className="rounded-xl border border-slate-200 p-4">
+                  <div key={String(p.id)} className="food-plan rounded-xl border border-orange-100 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="font-bold text-slate-900">{String(p.name)}</div>
@@ -243,38 +268,27 @@ export function MessProfilePage() {
                       </div>
                     </div>
                     {Boolean(p.description) && <p className="mt-2 text-xs text-slate-600">{String(p.description)}</p>}
+                    <p className="mt-2 text-xs text-slate-600">{(data.listing.highlights as string[])?.join(' · ')}</p>
+                    <p className="mt-2 text-xs font-medium">{data.listing.is_accepting_customers ? 'Available' : 'Currently unavailable'}</p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button type="button" disabled={!data.listing.is_accepting_customers} onClick={() => setBookingPlan(p)}
+                        className="food-button food-button--dark" {...magnetic}>Book Plan</button>
+                      <button type="button" onClick={() => {
+                        setSelectedPlanId(String(p.id));
+                        setEnqType('enquiry');
+                        document.getElementById('mess-enquiry')?.focus();
+                      }} className="food-button food-button--light" {...magnetic}>Send Enquiry</button>
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Public Menus */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6">
-              <h2 className="text-lg font-bold text-slate-900">Published Menus</h2>
-              {data.menus.length === 0 ? (
-                <p className="mt-2 text-sm text-slate-500">No upcoming public menus published yet.</p>
-              ) : (
-                <div className="mt-4 space-y-3">
-                  {data.menus.map((m) => (
-                    <div key={String(m.id)} className="rounded-xl border border-slate-100 bg-slate-50 p-3.5">
-                      <div className="text-xs font-bold uppercase text-teal-800">
-                        {formatDateIN(String(m.menu_date))} • {String(m.meal_slot)}
-                      </div>
-                      <ul className="mt-2 space-y-1 text-sm text-slate-700">
-                        {(m.items as Array<{ name: string; description?: string; dietary?: string }>).map((it, idx) => (
-                          <li key={idx}>
-                            <strong>{it.name}</strong> {it.description ? `— ${it.description}` : ''}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            {bookingPlan && <BookingForm plan={bookingPlan} mess={data.listing} onClose={() => setBookingPlan(null)} />}
+            <PublicMenuBoard menus={data.menus} />
 
             {/* Reviews */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <div id="reviews" className="food-panel">
               <h2 className="text-lg font-bold text-slate-900">Verified Customer Reviews</h2>
               <div className="mt-4 space-y-3">
                 {data.reviews.length === 0 ? (
@@ -289,7 +303,7 @@ export function MessProfilePage() {
                         </span>
                       </div>
                       <p className="mt-1 text-sm text-slate-600">{String(r.comment)}</p>
-                      <div className="mt-1 text-xs text-slate-400">
+                      <div className="mt-1 text-xs text-slate-600">
                         By {String(r.reviewer_name)} on {formatDateIN(String(r.created_at))}
                       </div>
                       {Boolean(r.owner_response) && (
@@ -306,14 +320,14 @@ export function MessProfilePage() {
                 <form onSubmit={submitReview} className="mt-5 border-t border-slate-100 pt-4 space-y-3">
                   <div className="text-sm font-semibold text-slate-800">Write a Review (verified customers / completed trials)</div>
                   <div className="grid gap-2 sm:grid-cols-3">
-                    <select value={rating} onChange={(e) => setRating(Number(e.target.value))} className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                    <select aria-label="Rating" value={rating} onChange={(e) => setRating(Number(e.target.value))} className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
                       {[5, 4, 3, 2, 1].map((n) => (
                         <option key={n} value={n}>{n} Stars</option>
                       ))}
                     </select>
                     <input
                       required
-                      value={revTitle}
+                      aria-label="Review headline" value={revTitle}
                       onChange={(e) => setRevTitle(e.target.value)}
                       placeholder="Short headline"
                       className="sm:col-span-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"
@@ -321,7 +335,7 @@ export function MessProfilePage() {
                   </div>
                   <textarea
                     required
-                    value={revComment}
+                    aria-label="Review description" value={revComment}
                     onChange={(e) => setRevComment(e.target.value)}
                     placeholder="Share your honest meal quality & hygiene experience..."
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
@@ -343,11 +357,11 @@ export function MessProfilePage() {
                 Direct enquiry with the mess owner. No obligation until you join.
               </p>
 
-              <form onSubmit={submitEnquiry} className="mt-4 space-y-3">
+              <form id="mess-enquiry" tabIndex={-1} onSubmit={submitEnquiry} className="mt-4 space-y-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Request Type</label>
+                  <label htmlFor="request-type" className="block text-xs font-medium text-slate-700">Request Type</label>
                   <select
-                    value={enqType}
+                    id="request-type" value={enqType}
                     onChange={(e) => setEnqType(e.target.value as typeof enqType)}
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                   >
@@ -357,9 +371,9 @@ export function MessProfilePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Interested Plan (optional)</label>
+                  <label htmlFor="interested-plan" className="block text-xs font-medium text-slate-700">Interested Plan (optional)</label>
                   <select
-                    value={selectedPlanId}
+                    id="interested-plan" value={selectedPlanId}
                     onChange={(e) => setSelectedPlanId(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                   >
@@ -372,38 +386,38 @@ export function MessProfilePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Your Name *</label>
+                  <label htmlFor="enquiry-name" className="block text-xs font-medium text-slate-700">Your Name *</label>
                   <input
                     required
-                    value={custName}
+                    id="enquiry-name" autoComplete="name" value={custName}
                     onChange={(e) => setCustName(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Mobile Number *</label>
+                  <label htmlFor="enquiry-phone" className="block text-xs font-medium text-slate-700">Mobile Number *</label>
                   <input
                     required
-                    value={custPhone}
+                    id="enquiry-phone" type="tel" autoComplete="tel" value={custPhone}
                     onChange={(e) => setCustPhone(e.target.value)}
                     placeholder="10-digit phone"
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Email (optional)</label>
+                  <label htmlFor="enquiry-email" className="block text-xs font-medium text-slate-700">Email (optional)</label>
                   <input
                     type="email"
-                    value={custEmail}
+                    id="enquiry-email" autoComplete="email" value={custEmail}
                     onChange={(e) => setCustEmail(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Message</label>
+                  <label htmlFor="enquiry-message" className="block text-xs font-medium text-slate-700">Message</label>
                   <textarea
                     rows={3}
-                    value={enqMsg}
+                    id="enquiry-message" value={enqMsg}
                     onChange={(e) => setEnqMsg(e.target.value)}
                     placeholder="Preferred start date, dietary note, or tiffin timing..."
                     className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
@@ -422,11 +436,15 @@ export function MessProfilePage() {
         </div>
       </div>
 
+      <div className="food-booking-dock">
+        {data.mealPlans.length > 0 && <a href="#meal-plans" className="food-button food-button--dark">{L.is_accepting_customers ? 'Book Plan' : 'View Plans'}</a>}
+        <a href="#mess-enquiry" className="food-button food-button--light">Send Enquiry</a>
+      </div>
       <Modal open={reportOpen} title="Report Listing or File Complaint" onClose={() => setReportOpen(false)}>
         <form onSubmit={submitComplaint} className="space-y-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700">Category</label>
-            <select value={cmpCat} onChange={(e) => setCmpCat(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm">
+            <label htmlFor="report-category" className="block text-xs font-medium text-slate-700">Category</label>
+            <select id="report-category" value={cmpCat} onChange={(e) => setCmpCat(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm">
               <option value="listing_mismatch">Listing Price / Info Mismatch</option>
               <option value="hygiene">Hygiene Issue</option>
               <option value="food_quality">Food Quality</option>
@@ -435,8 +453,8 @@ export function MessProfilePage() {
               <option value="other">Other</option>
             </select>
           </div>
-          <input required value={cmpTitle} onChange={(e) => setCmpTitle(e.target.value)} placeholder="Subject" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-          <textarea required rows={3} value={cmpDesc} onChange={(e) => setCmpDesc(e.target.value)} placeholder="Describe the issue..." className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+          <input required aria-label="Report subject" value={cmpTitle} onChange={(e) => setCmpTitle(e.target.value)} placeholder="Subject" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+          <textarea required rows={3} aria-label="Issue description" value={cmpDesc} onChange={(e) => setCmpDesc(e.target.value)} placeholder="Describe the issue..." className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
           <button type="submit" className="w-full rounded-xl bg-rose-600 py-2 text-sm font-semibold text-white">Submit Report</button>
         </form>
       </Modal>
