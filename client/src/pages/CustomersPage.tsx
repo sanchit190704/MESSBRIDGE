@@ -245,7 +245,7 @@ export function CustomersPage() {
       )}
 
       {/* Customer Table */}
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+      <div tabIndex={0} role="region" aria-label="Scrollable data table" className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
         {loading ? (
           <LoadingState />
         ) : (
@@ -330,8 +330,8 @@ export function CustomersPage() {
       <Modal open={subCustId !== null} title="Assign Meal Plan & Generate Invoice" onClose={() => setSubCustId(null)}>
         <form onSubmit={assignPlan} className="space-y-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700">Select Meal Plan</label>
-            <select value={subPlanId} onChange={(e) => setSubPlanId(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+            <label htmlFor="customers-field-1" className="block text-xs font-medium text-slate-700">Select Meal Plan</label>
+            <select id="customers-field-1" value={subPlanId} onChange={(e) => setSubPlanId(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
               {mealPlans.map((p) => (
                 <option key={String(p.id)} value={String(p.id)}>
                   {String(p.name)} — {formatINR(Number(p.price))} ({String(p.duration_days)}d)
@@ -341,12 +341,12 @@ export function CustomersPage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700">Start Date</label>
-              <input type="date" value={subStartDate} onChange={(e) => setSubStartDate(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+              <label htmlFor="customers-field-2" className="block text-xs font-medium text-slate-700">Start Date</label>
+              <input id="customers-field-2" type="date" value={subStartDate} onChange={(e) => setSubStartDate(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Discount (₹)</label>
-              <input type="number" min={0} value={subDiscount} onChange={(e) => setSubDiscount(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+              <label htmlFor="customers-field-3" className="block text-xs font-medium text-slate-700">Discount (₹)</label>
+              <input id="customers-field-3" type="number" min={0} value={subDiscount} onChange={(e) => setSubDiscount(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
             </div>
           </div>
           <label className="flex items-center gap-2 text-xs text-slate-700">

@@ -86,7 +86,7 @@ export function ensureDefaults(db: DatabaseSync): void {
     now
   );
 
-  // Default SaaS plans (Starter ₹299, Business ₹799, Enterprise ₹1499)
+  // Default SaaS plans (Business ₹799, Enterprise ₹1499)
   const existingPlans = db.prepare('SELECT COUNT(*) as cnt FROM saas_plans').get() as { cnt: number };
   if (existingPlans.cnt === 0) {
     const insPlan = db.prepare(`
@@ -98,45 +98,18 @@ export function ensureDefaults(db: DatabaseSync): void {
     `);
 
     insPlan.run(
-      'starter',
-      'Starter',
-      'Essential mess management for single-branch messes, tiffins, and hostel canteens.',
-      299,
-      2990,
-      100,
-      2,
-      1,
-      14,
-      7,
-      JSON.stringify([
-        'Customer management',
-        'Meal plans & subscriptions',
-        'Fee & dues tracking',
-        'Payment records & PDF receipts',
-        'Daily & QR attendance',
-        'Menus & announcements',
-        'Basic reports & CSV export',
-        'Basic marketplace listing',
-      ]),
-      'Cancel anytime before next billing cycle. Read-only data and financial exports remain accessible.',
-      1,
-      now,
-      now
-    );
-
-    insPlan.run(
       'business',
       'Business',
       'Full operations suite with accounting, inventory, suppliers, staff roles, and marketplace lead tracking.',
       799,
       7990,
-      500,
+      150,
       10,
       1,
       14,
       7,
       JSON.stringify([
-        'Everything in Starter',
+        'Core mess management',
         'Advanced expense management',
         'Supplier & purchase management',
         'Inventory tracking & stock movements',
@@ -158,7 +131,7 @@ export function ensureDefaults(db: DatabaseSync): void {
       'Built for multi-branch mess operators, large hostels, and catering chains across Nagpur.',
       1499,
       14990,
-      2500,
+      350,
       35,
       5,
       14,
@@ -166,7 +139,7 @@ export function ensureDefaults(db: DatabaseSync): void {
       JSON.stringify([
         'Everything in Business',
         'Up to 5 branches with consolidated analytics',
-        'Up to 2,500 active customers & 35 staff',
+        'Up to 350 active customers & 35 staff',
         'Priority support & custom integrations',
         'Promotional marketplace badge eligibility',
       ]),

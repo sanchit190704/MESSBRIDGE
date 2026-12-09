@@ -42,7 +42,7 @@ const registerBusinessSchema = z.object({
   latitude: z.number().min(-90).max(90).optional().nullable(),
   longitude: z.number().min(-180).max(180).optional().nullable(),
   operatingHours: z.record(z.string()).default({ lunch: '12:00-14:30', dinner: '19:30-22:00' }),
-  planCode: z.string().default('starter'),
+  planCode: z.string().default('business'),
   acceptTerms: z.literal(true),
   acceptAcquisitionPolicy: z.literal(true),
 });

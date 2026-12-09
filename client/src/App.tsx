@@ -1,3 +1,4 @@
+import { PackCheckout } from './components/PackCheckout';
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -75,6 +76,7 @@ export function App() {
           <Route path="/terms" element={<TermsPage />} />
 
           {/* Auth */}
+          <Route path="/checkout" element={<PackCheckout />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />

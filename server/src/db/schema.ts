@@ -965,4 +965,13 @@ CREATE INDEX bookings_customer ON bookings(customer_user_id, id);
 CREATE INDEX bookings_business ON bookings(business_id, booking_status, created_at);
 `,
   },
+  {
+    version: 4,
+    name: 'retire_starter_and_update_customer_limits',
+    sql: `
+UPDATE saas_plans SET is_active=0 WHERE code='starter';
+UPDATE saas_plans SET customer_limit=150, features_json=replace(features_json,'Everything in Starter','Core mess management') WHERE code='business';
+UPDATE saas_plans SET customer_limit=350, features_json=replace(features_json,'2,500 active customers','350 active customers') WHERE code='growth_multi';
+`,
+  },
 ];

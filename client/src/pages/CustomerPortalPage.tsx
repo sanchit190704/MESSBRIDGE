@@ -1,3 +1,4 @@
+import { WhatsAppReceipt } from '../components/WhatsAppReceipt';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, QrCode, Calendar, FileText } from 'lucide-react';
@@ -40,6 +41,9 @@ export function CustomerPortalPage() {
   const profiles = (data?.customerProfiles as Array<Record<string, unknown>>) || [];
   const primaryProfile = profiles[0] || null;
   const subscriptions = (data?.subscriptions as Array<Record<string, unknown>>) || [];
+  const today = todayIST();
+  const activePlan = subscriptions.find(s => s.status === 'active' && String(s.start_date) <= today && String(s.end_date) >= today && s.customer_id === primaryProfile?.id);
+  const daysLeft = activePlan ? Math.round((Date.parse(String(activePlan.end_date)) - Date.parse(today)) / 86400000) : 0;
   const invoices = (data?.invoices as Array<Record<string, unknown>>) || [];
   const payments = (data?.payments as Array<Record<string, unknown>>) || [];
   const menus = (data?.menus as Array<Record<string, unknown>>) || [];
@@ -113,8 +117,8 @@ export function CustomerPortalPage() {
             />
             <StatCard
               label="Active Meal Plan"
-              value={subscriptions[0] ? String(subscriptions[0].plan_name) : 'None'}
-              subtext={subscriptions[0] ? `Ends ${formatDateIN(String(subscriptions[0].end_date))}` : '-'}
+              value={activePlan ? String(activePlan.plan_name) : 'None'}
+              subtext={activePlan ? `${daysLeft === 0 ? "Ends today" : daysLeft + " days left"} · ${formatDateIN(String(activePlan.end_date))}` : '-'}
             />
             <StatCard
               label="Outstanding Balance"
@@ -239,6 +243,7 @@ export function CustomerPortalPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="font-bold">{formatINR(Number(p.amount))}</span>
+                      <WhatsAppReceipt payment={p} business={String(p.business_name)} />
                       <a href={`/api/portal/payments/${p.id}/receipt/pdf`} target="_blank" rel="noreferrer" className="text-teal-700 font-semibold inline-flex items-center gap-0.5">
                         <FileText className="h-3 w-3" /> Receipt
                       </a>

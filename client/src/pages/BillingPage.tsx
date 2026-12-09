@@ -1,4 +1,6 @@
+import { WhatsAppReceipt } from '../components/WhatsAppReceipt';
 import React, { useEffect, useState } from 'react';
+import { PaymentMethodField, type ManualPaymentMethod } from '../components/PaymentMethodField';
 import { Download, Plus, CheckCircle2, RotateCcw } from 'lucide-react';
 import { AppShell } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
@@ -23,7 +25,7 @@ export function BillingPage() {
   const [payCustId, setPayCustId] = useState('');
   const [payInvId, setPayInvId] = useState('');
   const [payAmt, setPayAmt] = useState('');
-  const [payMethod, setPayMethod] = useState<'cash' | 'upi' | 'bank_transfer'>('cash');
+  const [payMethod, setPayMethod] = useState<ManualPaymentMethod>('cash');
   const [payRef, setPayRef] = useState('');
   const [isAdvance, setIsAdvance] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
@@ -32,6 +34,7 @@ export function BillingPage() {
   const [refundPay, setRefundPay] = useState<Record<string, unknown> | null>(null);
   const [refundAmt, setRefundAmt] = useState('');
   const [refundReason, setRefundReason] = useState('');
+  const [refundMethod, setRefundMethod] = useState<ManualPaymentMethod>('upi');
 
   const load = async () => {
     if (!bizId) return;
@@ -111,10 +114,10 @@ export function BillingPage() {
     try {
       await apiFetch(`/api/businesses/${bizId}/payments/${refundPay.id}/refund`, {
         method: 'POST',
-        body: JSON.stringify({ amount: Number(refundAmt), reason: refundReason, refundMethod: 'upi' }),
+        body: JSON.stringify({ amount: Number(refundAmt), reason: refundReason, refundMethod }),
       });
       setRefundPay(null);
-      setMsg('Refund processed and ledger updated.');
+      setMsg('Refund recorded and ledger updated.');
       load();
     } catch (e) {
       setErr((e as Error).message);
@@ -168,7 +171,7 @@ export function BillingPage() {
       {loading ? (
         <LoadingState />
       ) : tab === 'invoices' ? (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+        <div tabIndex={0} role="region" aria-label="Scrollable data table" className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
           <table className="w-full text-left text-xs">
             <thead className="border-b bg-slate-50 uppercase text-slate-600">
               <tr>
@@ -212,7 +215,7 @@ export function BillingPage() {
           </table>
         </div>
       ) : tab === 'payments' ? (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+        <div tabIndex={0} role="region" aria-label="Scrollable data table" className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
           <table className="w-full text-left text-xs">
             <thead className="border-b bg-slate-50 uppercase text-slate-600">
               <tr>
@@ -242,6 +245,7 @@ export function BillingPage() {
                     <a href={`/api/businesses/${bizId}/payments/${p.id}/receipt/pdf`} target="_blank" rel="noreferrer" className="text-teal-700 font-semibold hover:underline">
                       Receipt PDF
                     </a>
+                    <WhatsAppReceipt payment={p} phone={String(p.customer_phone || '')} business={activeBusiness?.business_name || 'MessBridge'} />
                     {!p.reconciled && hasPermission('billing.record_payment') && (
                       <button onClick={() => reconcile(Number(p.id))} className="text-slate-600 hover:underline inline-flex items-center gap-0.5">
                         <CheckCircle2 className="h-3 w-3" /> Reconcile
@@ -253,6 +257,7 @@ export function BillingPage() {
                           setRefundPay(p);
                           setRefundAmt(String(p.amount));
                           setRefundReason('');
+                          setRefundMethod(p.payment_method === 'cash' || p.payment_method === 'bank_transfer' ? p.payment_method : 'upi');
                         }}
                         className="text-rose-600 hover:underline inline-flex items-center gap-0.5"
                       >
@@ -308,8 +313,8 @@ export function BillingPage() {
             Manual entries (Cash / UPI / Bank) are recorded as <strong>Recorded Manual</strong> and never labeled as gateway-verified.
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">Customer</label>
-            <select value={payCustId} onChange={(e) => setPayCustId(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm">
+            <label htmlFor="billing-field-1" className="block text-xs font-medium text-slate-700">Customer</label>
+            <select id="billing-field-1" value={payCustId} onChange={(e) => setPayCustId(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm">
               {customers.map((c) => (
                 <option key={String(c.id)} value={String(c.id)}>{String(c.full_name)} ({String(c.customer_code)})</option>
               ))}
@@ -317,12 +322,12 @@ export function BillingPage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700">Amount (₹)</label>
-              <input required type="number" step="0.01" value={payAmt} onChange={(e) => setPayAmt(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm" />
+              <label htmlFor="billing-field-2" className="block text-xs font-medium text-slate-700">Amount (₹)</label>
+              <input id="billing-field-2" required type="number" step="0.01" value={payAmt} onChange={(e) => setPayAmt(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Method</label>
-              <select value={payMethod} onChange={(e) => setPayMethod(e.target.value as typeof payMethod)} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm">
+              <label htmlFor="billing-field-3" className="block text-xs font-medium text-slate-700">Method</label>
+              <select id="billing-field-3" value={payMethod} onChange={(e) => setPayMethod(e.target.value as typeof payMethod)} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm">
                 <option value="cash">Cash</option>
                 <option value="upi">UPI (Manual)</option>
                 <option value="bank_transfer">Bank Transfer</option>
@@ -343,11 +348,13 @@ export function BillingPage() {
       </Modal>
 
       {/* Refund Modal */}
-      <Modal open={Boolean(refundPay)} title={`Process Refund for ${String(refundPay?.receipt_number || '')}`} onClose={() => setRefundPay(null)}>
+      <Modal open={Boolean(refundPay)} title={`Record Refund for ${String(refundPay?.receipt_number || '')}`} onClose={() => setRefundPay(null)}>
         <form onSubmit={submitRefund} className="space-y-3">
           <input required type="number" step="0.01" value={refundAmt} onChange={(e) => setRefundAmt(e.target.value)} placeholder="Refund amount ₹" className="w-full rounded-xl border px-3 py-2 text-sm" />
           <textarea required rows={3} value={refundReason} onChange={(e) => setRefundReason(e.target.value)} placeholder="Mandatory refund reason..." className="w-full rounded-xl border px-3 py-2 text-sm" />
-          <button type="submit" className="w-full rounded-xl bg-rose-600 py-2.5 text-sm font-semibold text-white">Issue Refund</button>
+          <PaymentMethodField label="Refund method" value={refundMethod} onChange={setRefundMethod} />
+          <p className="text-xs text-slate-600">Record the refund after returning the money to the customer.</p>
+          <button type="submit" className="w-full rounded-xl bg-rose-600 py-2.5 text-sm font-semibold text-white">Record Refund</button>
         </form>
       </Modal>
     </AppShell>

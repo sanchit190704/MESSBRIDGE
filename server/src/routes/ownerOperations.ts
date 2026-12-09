@@ -837,3 +837,29 @@ ownerOpsRouter.post('/reviews/:reviewId/respond', requireBusinessAccess('marketp
   );
   res.json({ ok: true });
 });
+
+ownerOpsRouter.post('/saas-invoices/:invoiceId/upi', requireBusinessAccess('settings.manage', { allowWhenSubscriptionExpired: true }), (req, res) => {
+  const reference = z.string().trim().regex(/^\d{12}$/).safeParse(req.body?.reference);
+  if (!reference.success) {
+    res.status(400).json({ error: 'Enter the 12-digit UPI transaction reference.' });
+    return;
+  }
+  const db = getDb();
+  const error = withTransaction(db, () => {
+    const invoice = db.prepare(`SELECT id, business_id, ROUND(total_amount-paid_amount,2) AS balance FROM saas_invoices
+      WHERE id=? AND business_id=? AND invoice_type='subscription' AND status IN ('unpaid','overdue','partial')`)
+      .get(Number(req.params.invoiceId), Number(req.params.bizId));
+    if (!invoice || Number(invoice.balance) <= 0) return 'This invoice has no payable balance.';
+    if (db.prepare("SELECT 1 FROM saas_payments WHERE saas_invoice_id=? AND status='pending'").get(invoice.id))
+      return 'A reference is already pending for this invoice.';
+    if (db.prepare("SELECT 1 FROM saas_payments WHERE reference_no=? AND status IN ('pending','succeeded')").get(reference.data))
+      return 'That reference has already been submitted.';
+    const now = nowIso();
+    db.prepare(`INSERT INTO saas_payments (saas_invoice_id,business_id,amount,payment_method,verification_type,status,
+      reference_no,recorded_by,paid_at,created_at) VALUES (?,?,?,'upi','manual_recorded','pending',?,?,?,?)`)
+      .run(invoice.id, invoice.business_id, invoice.balance, reference.data, req.user!.id, now, now);
+    return null;
+  });
+  if (error) res.status(409).json({ error });
+  else res.status(201).json({ status: 'pending' });
+});

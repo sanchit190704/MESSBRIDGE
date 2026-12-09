@@ -9,7 +9,7 @@ import { DashboardSkeleton, MetricBars, StatCard, StatusBadge, AlertBanner } fro
 import { OwnerApprovalPanel } from '../components/ApprovalStatus';
 
 export function OwnerDashboardPage() {
-  const { activeBusiness } = useAuth();
+  const { activeBusiness, hasPermission } = useAuth();
   const bizId = activeBusiness?.business_id;
   const [from, setFrom] = useState(monthStartIST());
   const [to, setTo] = useState(todayIST());
@@ -69,7 +69,7 @@ export function OwnerDashboardPage() {
 
   return (
     <AppShell title="Business Overview" breadcrumb={`${activeBusiness.business_name} • ${activeBusiness.approval_status.toUpperCase()}`}>
-      <OwnerApprovalPanel businessId={activeBusiness.business_id} />
+      {hasPermission('marketplace.manage') && <OwnerApprovalPanel businessId={activeBusiness.business_id} />}
       <AlertBanner type="error" message={err} onClose={() => setErr('')} />
 
       {/* Filters + Quick Actions */}

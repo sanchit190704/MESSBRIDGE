@@ -1,0 +1,26 @@
+[
+  {
+    "name": "home",
+    "issues": []
+  },
+  {
+    "name": "discover",
+    "issues": []
+  },
+  {
+    "name": "profile",
+    "issues": []
+  },
+  {
+    "name": "login",
+    "issues": []
+  },
+  {
+    "name": "register",
+    "issues": []
+  },
+  {
+    "name": "admin-login",
+    "issues": []
+  }
+]

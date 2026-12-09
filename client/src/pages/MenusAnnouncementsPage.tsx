@@ -1,3 +1,4 @@
+import { MenuPicture } from '../components/MenuPicture';
 import React, { useEffect, useState } from 'react';
 import { Plus, Megaphone, History } from 'lucide-react';
 import { AppShell } from '../components/Layout';
@@ -52,6 +53,7 @@ export function MenusAnnouncementsPage() {
     load();
   }, [bizId]);
 
+  const [savedMenu,setSavedMenu] = useState<Record<string,unknown> | null>(null);
   const saveMenu = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bizId) return;
@@ -62,10 +64,11 @@ export function MenusAnnouncementsPage() {
       .filter(Boolean)
       .map((name) => ({ name, description: '', dietary: 'veg' as const, allergens: [] }));
     try {
-      await apiFetch(`/api/businesses/${bizId}/menus`, {
+      const result = await apiFetch<{menu:Record<string,unknown>}>(`/api/businesses/${bizId}/menus`, {
         method: 'POST',
         body: JSON.stringify({ menuDate, mealSlot, items, isPublished: true, publicVisible }),
       });
+      setSavedMenu(result.menu);
       setMsg(`Published ${mealSlot} menu for ${formatDateIN(menuDate)}.`);
       load();
     } catch (e) {
@@ -102,6 +105,7 @@ export function MenusAnnouncementsPage() {
   return (
     <AppShell title="Menus, Holidays & Announcements" breadcrumb={activeBusiness?.business_name}>
       <AlertBanner type="error" message={err} onClose={() => setErr('')} />
+      {savedMenu && Number(savedMenu.business_id) === bizId && <MenuPicture menu={savedMenu} business={activeBusiness?.business_name || "MessBridge"} />}
       <AlertBanner type="success" message={msg} onClose={() => setMsg('')} />
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -152,6 +156,7 @@ export function MenusAnnouncementsPage() {
                         </button>
                       </div>
                       <div className="mt-1 text-slate-700">{items.map((i) => i.name).join(', ')}</div>
+                      <button className="mt-2 font-semibold text-teal-800" onClick={()=>setSavedMenu(m)}>View menu image</button>
                     </div>
                   );
                 })}

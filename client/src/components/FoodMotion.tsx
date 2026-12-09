@@ -18,7 +18,7 @@ export function resetDepth(event: PointerEvent<HTMLElement>) {
 
 export const magnetic = { onPointerMove: (event: PointerEvent<HTMLElement>) => pointerDepth(event), onPointerLeave: resetDepth };
 
-type Particle = { x: number; y: number; vx: number; vy: number; phase: number; color: string };
+type Particle = { x: number; y: number; vx: number; vy: number; phase: number; kind: number };
 
 function targetPoints(text: string, count: number): Array<[number, number]> {
   const canvas = document.createElement('canvas');
@@ -54,11 +54,12 @@ export function FoodParticles({ paused }: { paused: boolean }) {
     if (!canvas || !container || !ctx || paused) return;
     const preference = matchMedia('(prefers-reduced-motion: reduce)');
     const touch = matchMedia('(pointer: coarse)').matches;
-    const count = touch ? 46 : 260;
-    const palette = ['#ffe8bc', '#f0aa64', '#aeb57a', '#f6ceb0', '#d7744f'];
+    const count = touch ? 22 : 110;
+    const palette = ['#f5dfba', '#c4814b', '#a3a478', '#e8cfa8'];
     const targets = ['MessBridge', 'tiffin', 'Good Food'].map((text) => targetPoints(text, count));
     const particles: Particle[] = Array.from({ length: count }, (_, index) => ({
-      x: Math.random(), y: Math.random(), vx: 0, vy: 0, phase: Math.random() * Math.PI * 2, color: palette[index % palette.length],
+      x: .06 + Math.random() * .88, y: .07 + Math.random() * .86, vx: 0, vy: 0,
+      phase: Math.random() * Math.PI * 2, kind: index % palette.length,
     }));
     const homes = particles.map(({ x, y }) => [x, y] as const);
     let width = 1;
@@ -66,6 +67,7 @@ export function FoodParticles({ paused }: { paused: boolean }) {
     let pointer: [number, number] | null = null;
     let visible = false;
     let frame = 0;
+    let previous = 0;
     const resize = () => {
       width = Math.max(1, canvas.clientWidth);
       height = Math.max(1, canvas.clientHeight);
@@ -75,36 +77,50 @@ export function FoodParticles({ paused }: { paused: boolean }) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     const draw = (now: number) => {
+      frame = requestAnimationFrame(draw);
+      if (now - previous < (touch ? 40 : 24)) return;
+      const elapsed = Math.min(2, (now - previous) / 32 || 1);
+      previous = now;
       ctx.clearRect(0, 0, width, height);
       const bounds = container.getBoundingClientRect();
       const progress = Math.max(0, Math.min(1, -bounds.top / bounds.height));
-      const shape = progress < .11 ? -1 : progress < .32 ? 0 : progress < .52 ? 1 : progress < .76 ? 2 : -1;
+      const shape = touch || progress < .12 ? -1 : progress < .33 ? 0 : progress < .53 ? 1 : progress < .71 ? 2 : -1;
       for (const [index, part] of particles.entries()) {
         const home = homes[index];
         const target = targets[shape]?.[index];
         const x = target ? .06 + target[0] * .88 : home[0] + Math.sin(now / 1400 + part.phase) * .018;
-        const y = target ? .31 + target[1] * .33 : home[1] + Math.cos(now / 1700 + part.phase) * .03;
-        part.vx = (part.vx + (x - part.x) * .025) * .82;
-        part.vy = (part.vy + (y - part.y) * .025) * .82;
+        const y = target ? .24 + target[1] * .22 : home[1] + Math.cos(now / 2200 + part.phase) * .022;
+        part.vx = (part.vx + (x - part.x) * .017 * elapsed) * .87;
+        part.vy = (part.vy + (y - part.y) * .017 * elapsed) * .87;
         if (pointer) {
           const dx = part.x - pointer[0];
           const dy = part.y - pointer[1];
           const distance = Math.hypot(dx * width, dy * height);
-          if (distance < 84) {
-            const force = (1 - distance / 84) * .13;
+          if (distance < 70) {
+            const force = (1 - distance / 70) * .10;
             part.vx += dx * force;
             part.vy += dy * force;
           }
         }
-        part.x += part.vx;
-        part.y += part.vy;
-        ctx.fillStyle = part.color;
-        ctx.globalAlpha = shape < 0 ? (index % 4 === 0 ? .65 : .15) : .8;
+        part.x = Math.max(.012, Math.min(.988, part.x + part.vx));
+        part.y = Math.max(.012, Math.min(.988, part.y + part.vy));
+        ctx.fillStyle = palette[part.kind];
+        ctx.globalAlpha = (shape < 0 ? .27 : .47) + (index % 3) * .05;
+        const px = part.x * width;
+        const py = part.y * height;
+        const angle = part.phase + Math.sin(now / 1600 + part.phase) * .32;
         ctx.beginPath();
-        ctx.ellipse(part.x * width, part.y * height, index % 3 === 0 ? 2.1 : 1.25, index % 5 === 0 ? 2.3 : .85, part.phase, 0, Math.PI * 2);
+        if (part.kind === 2) {
+          const dx = 2.6 * Math.cos(angle);
+          const dy = 2.6 * Math.sin(angle);
+          ctx.moveTo(px - dx, py - dy);
+          ctx.quadraticCurveTo(px - dy, py + dx, px + dx, py + dy);
+          ctx.quadraticCurveTo(px + dy, py - dx, px - dx, py - dy);
+        } else {
+          ctx.ellipse(px, py, part.kind === 0 ? 2.4 : 1.05, part.kind === 3 ? .65 : .9, angle, 0, Math.PI * 2);
+        }
         ctx.fill();
       }
-      frame = requestAnimationFrame(draw);
     };
     const sync = () => {
       cancelAnimationFrame(frame);

@@ -145,10 +145,6 @@ export function seedDatabase(db: DatabaseSync = getDb(), fixtureAdminPassword?: 
     }
 
     // Plans
-    const starterPlan = db.prepare("SELECT id, monthly_price FROM saas_plans WHERE code = 'starter'").get() as {
-      id: number;
-      monthly_price: number;
-    };
     const businessPlan = db.prepare("SELECT id, monthly_price FROM saas_plans WHERE code = 'business'").get() as {
       id: number;
       monthly_price: number;
@@ -238,21 +234,21 @@ export function seedDatabase(db: DatabaseSync = getDb(), fixtureAdminPassword?: 
       VALUES (?, ?, 'monthly', 'active', ?, ?, ?, ?, ?)
     `);
     const biz1SubId = Number(insBizSub.run(biz1Id, businessPlan.id, businessPlan.monthly_price, today, addDaysISO(today, 30), now, now).lastInsertRowid);
-    const biz2SubId = Number(insBizSub.run(biz2Id, starterPlan.id, starterPlan.monthly_price, today, addDaysISO(today, 30), now, now).lastInsertRowid);
+    const biz2SubId = Number(insBizSub.run(biz2Id, businessPlan.id, businessPlan.monthly_price, today, addDaysISO(today, 30), now, now).lastInsertRowid);
 
     const insSaasInv = db.prepare(`
       INSERT INTO saas_invoices (invoice_number, business_id, business_subscription_id, invoice_type, period_start, period_end, subtotal, total_amount, paid_amount, status, due_date, created_at, updated_at)
       VALUES (?, ?, ?, 'subscription', ?, ?, ?, ?, ?, 'paid', ?, ?, ?)
     `);
     const sInv1 = Number(insSaasInv.run(`SAAS-${today.replace(/-/g, '')}-001`, biz1Id, biz1SubId, today, addDaysISO(today, 30), 799, 799, 799, addDaysISO(today, 5), now, now).lastInsertRowid);
-    const sInv2 = Number(insSaasInv.run(`SAAS-${today.replace(/-/g, '')}-002`, biz2Id, biz2SubId, today, addDaysISO(today, 30), 299, 299, 299, addDaysISO(today, 5), now, now).lastInsertRowid);
+    const sInv2 = Number(insSaasInv.run(`SAAS-${today.replace(/-/g, '')}-002`, biz2Id, biz2SubId, today, addDaysISO(today, 30), 799, 799, 799, addDaysISO(today, 5), now, now).lastInsertRowid);
 
     const insSaasPay = db.prepare(`
       INSERT INTO saas_payments (saas_invoice_id, business_id, amount, payment_method, verification_type, status, reference_no, recorded_by, paid_at, created_at)
       VALUES (?, ?, ?, 'upi', 'manual_recorded', 'succeeded', ?, ?, ?, ?)
     `);
     insSaasPay.run(sInv1, biz1Id, 799, 'UPI-SAAS-9901', adminId, now, now);
-    insSaasPay.run(sInv2, biz2Id, 299, 'UPI-SAAS-9902', adminId, now, now);
+    insSaasPay.run(sInv2, biz2Id, 799, 'UPI-SAAS-9902', adminId, now, now);
 
     // 6. Meal Plans
     const insPlan = db.prepare(`

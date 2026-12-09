@@ -1,0 +1,68 @@
+[
+  {
+    "name": "home",
+    "issues": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          [
+            ".food-steps > article:nth-child(2) > p"
+          ],
+          [
+            ".food-steps > article:nth-child(3) > p"
+          ],
+          [
+            "article:nth-child(4) > p"
+          ],
+          [
+            "article:nth-child(5) > p"
+          ],
+          [
+            ".food-price:nth-child(1) > .price-number > small"
+          ],
+          [
+            ".food-price:nth-child(2) > .price-number > small"
+          ],
+          [
+            ".food-price:nth-child(3) > .price-number > small"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "discover",
+    "issues": []
+  },
+  {
+    "name": "profile",
+    "issues": []
+  },
+  {
+    "name": "login",
+    "issues": []
+  },
+  {
+    "name": "register",
+    "issues": [
+      {
+        "id": "label",
+        "targets": [
+          [
+            "div:nth-child(1) > .mt-1.px-3[required=\"\"]"
+          ],
+          [
+            "input[type=\"email\"]"
+          ],
+          [
+            "input[minlength=\"8\"]"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "admin-login",
+    "issues": []
+  }
+]

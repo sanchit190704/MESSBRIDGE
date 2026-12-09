@@ -63,9 +63,10 @@ test('Built PWA shell, manifest, service worker, public plans & private docs iso
 
   const plans = await dispatch(app, '/api/marketplace/plans-public');
   assert.equal(plans.status, 200);
-  assert.match(plans.body, /Starter/);
-  assert.match(plans.body, /299/);
-  assert.match(plans.body, /799/);
+  const offers = JSON.parse(plans.body).plans as Array<{code:string; monthly_price:number; customer_limit:number}>;
+  assert.deepEqual(offers.map(p => [p.code, p.monthly_price, p.customer_limit]), [
+    ['business', 799, 150], ['growth_multi', 1499, 350],
+  ]);
 
   const html = await dispatch(app, '/');
   assert.equal(html.status, 200);

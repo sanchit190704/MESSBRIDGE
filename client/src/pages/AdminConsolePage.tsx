@@ -1,3 +1,4 @@
+import { PaymentReview } from '../components/SubscriptionPayment';
 import React, { useEffect, useState } from 'react';
 import { Download, HardDriveDownload } from 'lucide-react';
 import { SimpleRoleLayout } from '../components/Layout';
@@ -288,7 +289,7 @@ export function AdminConsolePage() {
           </form>
         </div>
       ) : tab === 'businesses' ? (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+        <div tabIndex={0} role="region" aria-label="Scrollable data table" className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
           <table className="w-full text-left text-xs">
             <thead className="border-b bg-slate-50 uppercase text-slate-600">
               <tr>
@@ -339,6 +340,7 @@ export function AdminConsolePage() {
         </div>
       ) : tab === 'plans' ? (
         <div className="grid gap-4 md:grid-cols-3">
+          <PaymentReview />
           {plans.map((p) => (
             <div key={String(p.id)} className="rounded-2xl border border-slate-200 bg-white p-5 space-y-2 text-xs">
               <div className="font-bold text-base text-slate-900">{String(p.name)} ({String(p.code)})</div>
@@ -379,7 +381,7 @@ export function AdminConsolePage() {
             </div>
           )}
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+          <div tabIndex={0} role="region" aria-label="Scrollable data table" className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
             <table className="w-full text-left text-xs">
               <thead className="border-b bg-slate-50 uppercase text-slate-600">
                 <tr>

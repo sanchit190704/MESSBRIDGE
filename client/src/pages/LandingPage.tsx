@@ -13,13 +13,13 @@ const reasons = [
 ];
 
 const foods = [
-  { dish: 'chapati', title: 'Customer management', x: 27, y: 66 },
-  { dish: 'rice', title: 'Fee management', x: 55, y: 69 },
-  { dish: 'dal', title: 'Attendance tracking', x: 76, y: 47 },
-  { dish: 'sabzi', title: 'Daily menus', x: 65, y: 24 },
-  { dish: 'salad', title: 'Expense management', x: 40, y: 23 },
-  { dish: 'pickle', title: 'Marketplace', x: 22, y: 39 },
-  { dish: 'sweet', title: 'Business growth', x: 76, y: 69 },
+  { dish: 'chapati', title: 'Customer management', x: 31, y: 57 },
+  { dish: 'rice', title: 'Fee management', x: 57, y: 62 },
+  { dish: 'dal', title: 'Attendance tracking', x: 76, y: 49 },
+  { dish: 'sabzi', title: 'Daily menus', x: 67, y: 28 },
+  { dish: 'salad', title: 'Expense management', x: 44, y: 25 },
+  { dish: 'pickle', title: 'Marketplace', x: 24, y: 34 },
+  { dish: 'sweet', title: 'Business growth', x: 65, y: 78 },
 ];
 
 const foodBenefits = [
@@ -65,9 +65,13 @@ export function LandingPage() {
     if (!scope) return;
     if (paused) document.documentElement.dataset.motionPaused = 'true';
     const hero = scope.querySelector('.food-hero');
+    let heroVisible = false;
+    const updateHeroVisibility = () => hero?.classList.toggle('hero-in-view', heroVisible && !document.hidden);
     const observer = new IntersectionObserver(([entry]) => {
-      hero?.classList.toggle('hero-in-view', entry.isIntersecting);
+      heroVisible = entry.isIntersecting;
+      updateHeroVisibility();
     });
+    document.addEventListener('visibilitychange', updateHeroVisibility);
     if (hero) observer.observe(hero);
     let dispose: (() => void) | undefined;
     let cancelled = false;
@@ -79,24 +83,34 @@ export function LandingPage() {
         if (cancelled) return;
         gsap.registerPlugin(ScrollTrigger);
         const context = gsap.context(() => {
+          const stage = scope.querySelector<HTMLElement>('.tiffin-stage')!;
           const stack = gsap.utils.toArray<HTMLElement>('.tiffin-tier');
-          gsap.timeline({ scrollTrigger: { trigger: '.tiffin-story', start: 'top 81%', end: 'bottom 26%', scrub: .55 } })
-            .to('.tiffin-lid', { yPercent: -210, xPercent: -15, rotateZ: -13, rotateX: 15, duration: .2, ease: 'power2.inOut' }, 0)
-            .to(stack, {
-              xPercent: (i) => [-24, 23, -21, 17][i],
-              yPercent: (i) => [-130, -53, 35, 110][i],
-              rotateZ: (i) => [-10, 7, -8, 10][i],
-              rotateX: -13, stagger: .035, duration: .38, ease: 'power2.inOut',
-            }, .07)
-            .to('.tier-food', { opacity: 1, y: -10, stagger: .05, duration: .17 }, .2)
-            .to({}, { duration: .16 })
-            .to('.tier-food', { opacity: 0, y: 0, duration: .12 }, .74)
-            .to(stack, { xPercent: 0, yPercent: 0, rotateZ: 0, rotateX: 0, duration: .25, ease: 'power2.inOut' }, .75)
-            .to('.tiffin-lid', { yPercent: 0, xPercent: 0, rotateZ: 0, rotateX: 0, duration: .18 }, .88);
+          const features = gsap.utils.toArray<HTMLElement>('.story-feature');
+          const compact = () => matchMedia('(max-width: 760px)').matches;
+          const offset = (ratio: number) => () => stage.clientHeight * ratio;
 
-          gsap.fromTo('.plate-dish', { x: (index) => index % 2 ? 85 : -85, y: (index) => index % 2 ? 48 : -48, scale: .38, rotate: (index) => index % 2 ? 28 : -28, opacity: 0 },
-            { x: 0, y: 0, scale: 1, rotate: 0, opacity: 1, stagger: .095, ease: 'back.out(1.25)',
-              scrollTrigger: { trigger: '.thali-story', start: 'top 84%', end: 'center 44%', scrub: .55 } });
+          gsap.timeline({ defaults: { ease: 'sine.inOut' }, scrollTrigger: {
+            trigger: '.tiffin-story', start: 'top 81%', end: 'bottom 26%', scrub: .35, invalidateOnRefresh: true,
+          } })
+            .to('.tiffin-object', { rotateY: () => compact() ? 0 : 10, duration: .15 }, 0)
+            .to('.tiffin-lock', { xPercent: -95, rotate: -24, duration: .14 }, .10)
+            .to('.tiffin-lid', { y: offset(-.273), scale: .76, duration: .18 }, .19)
+            .to(stack, { y: (index) => stage.clientHeight * [-.137, -.045, .052, .146][index], scale: .71, duration: .22 }, .25)
+            .to(features, { '--feature-highlight': 1, duration: .1, stagger: .025 }, .39)
+            .to(features, { '--feature-highlight': 0, duration: .14 }, .64)
+            .to(stack, { y: 0, scale: 1, duration: .19 }, .64)
+            .to('.tiffin-lid', { y: 0, scale: 1, duration: .16 }, .75)
+            .to('.tiffin-lock', { xPercent: 0, rotate: 0, duration: .13 }, .86)
+            .to('.tiffin-object', { rotateY: 0, duration: .13 }, .87);
+
+          gsap.fromTo('.plate-dish', {
+            x: (index) => (index % 2 ? 1 : -1) * (compact() ? 13 : 26),
+            y: (index) => (index % 2 ? 1 : -1) * (compact() ? 9 : 19),
+            scale: .84, rotate: (index) => index % 2 ? 8 : -8, opacity: 0,
+          }, {
+            x: 0, y: 0, scale: 1, rotate: 0, opacity: 1, stagger: .09, ease: 'power2.out',
+            scrollTrigger: { trigger: '.thali-story', start: 'top 84%', end: 'center 44%', scrub: .35, invalidateOnRefresh: true },
+          });
 
           gsap.to('.hero-art img', { yPercent: 8, scale: 1.08, ease: 'none',
             scrollTrigger: { trigger: '.food-hero', start: 'top top', end: 'bottom top', scrub: true } });
@@ -114,6 +128,7 @@ export function LandingPage() {
       cancelled = true;
       dispose?.();
       observer.disconnect();
+      document.removeEventListener('visibilitychange', updateHeroVisibility);
       reduce.removeEventListener('change', update);
       delete document.documentElement.dataset.motionPaused;
     };
@@ -153,13 +168,13 @@ export function LandingPage() {
         <div className="food-section-heading" data-rise><p className="food-kicker">How it works</p>
           <h2>More inside every tiffin.</h2><p>From finding your next meal to running a busy kitchen, it’s all here.</p></div>
         <div className="food-story-grid">
-          <div className="tiffin-stage" aria-hidden="true">
-            <div className="tiffin-shadow" />
-            <div className="tiffin-object">
-              <div className="tiffin-lid"><i /></div>
-              {reasons.map(({ dish }, index) => <div key={dish} className="tiffin-tier" style={{ '--tier': index } as CSSProperties}>
-                <span className="tiffin-rim" /><span className={`tier-food dish-${dish}`} /><span className="tiffin-clasp" />
-              </div>)}
+          <div className="tiffin-stage" role="img" aria-label="A four-tier stainless steel tiffin with chapati, rice, dal and sabzi">
+            <div className="tiffin-shadow" aria-hidden="true" />
+            <div className="tiffin-object" aria-hidden="true">
+              <img src="/food/scenes/tiffin-lid.webp" className="tiffin-lid" alt="" fetchPriority="low" decoding="async" />
+              {['chapati','rice','dal','sabzi'].map((dish, index) => <img src={`/food/scenes/tiffin-${dish}.webp`} key={dish}
+                className="tiffin-tier" alt="" style={{ '--tier': index } as CSSProperties} fetchPriority="low" decoding="async" />)}
+              <img src="/food/scenes/tiffin-lock.webp" className="tiffin-lock" alt="" fetchPriority="low" decoding="async" />
             </div>
           </div>
           <div className="tiffin-features">
@@ -175,15 +190,19 @@ export function LandingPage() {
             <p>Pick a dish to see how MessBridge helps manage a different part of your day.</p>
             <div className="thali-benefits" aria-label="Mess management features">
               {foods.map(({ title, dish }, index) => <button key={dish} aria-pressed={selectedFood === index} type="button"
-                onClick={() => setSelectedFood(index)}><span className={`dish-swatch dish-${dish}`} />{title}</button>)}
+                onClick={() => setSelectedFood(index)}><img className="dish-swatch" src={`/food/scenes/thali-${dish}.webp`} alt="" loading="lazy" />{title}</button>)}
             </div>
             <p className="thali-benefit-detail" aria-live="polite">{foodBenefits[selectedFood]}</p>
           </div>
-          <div className="thali-stage" aria-hidden="true"><div className="steel-plate">
-            {foods.map(({ dish, x, y }, index) => <div className="plate-position" key={dish} style={{ left: `${x}%`, top: `${y}%` }}>
-              <div className={`plate-dish dish-${dish}${selectedFood === index ? ' dish-selected' : ''}`} />
-            </div>)}
-          </div></div>
+          <div className="thali-stage" role="img" aria-label="Indian thali with chapati, rice, dal, sabzi, salad, pickle and gulab jamun">
+            <div className="steel-plate" aria-hidden="true">
+              <img className="plate-base" src="/food/scenes/thali-plate.webp" alt="" loading="lazy" decoding="async" />
+              {foods.map(({ dish, x, y }, index) => <div className={`plate-position plate-position--${dish}`} key={dish} style={{ left: `${x}%`, top: `${y}%` }}>
+                <img src={`/food/scenes/thali-${dish}.webp`} alt="" loading="lazy" decoding="async"
+                  className={`plate-dish${selectedFood === index ? ' dish-selected' : ''}`} />
+              </div>)}
+            </div>
+          </div>
         </div>
       </section>
 

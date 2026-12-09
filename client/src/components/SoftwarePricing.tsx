@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { magnetic } from './FoodMotion';
 
 interface Plan {
+  code: string;
   id: number;
   name: string;
   description: string;
@@ -30,7 +31,7 @@ export function SoftwarePricing() {
   const [data, setData] = useState<{ plans: Plan[]; acquisitionPolicy: Policy | null }>();
   const [yearly, setYearly] = useState(false);
   const [error, setError] = useState(false);
-  const ownerDestination = useOwnerDestination();
+
   useEffect(() => {
     const controller = new AbortController();
     apiFetch<NonNullable<typeof data>>('/api/marketplace/plans-public', { signal: controller.signal }).then(setData)
@@ -55,7 +56,7 @@ export function SoftwarePricing() {
         <h3>{plan.name}</h3><p>{plan.description}</p>
         <div className="price-number" key={String(annual)}>{formatINR(annual ? plan.annual_price : plan.monthly_price)} <small>/ {annual ? 'year' : 'month'}</small></div>
         <ul>{plan.features.map((feature) => <li key={feature}><Check size={16} aria-hidden="true" />{feature}</li>)}</ul>
-        <Link to={ownerDestination} className="food-button food-button--dark" {...magnetic}>{plan.trial_days > 0 ? `Start ${plan.trial_days}-day free trial` : 'Get Started'} <ArrowUpRight size={17} /></Link>
+        <Link to={'/checkout?' + new URLSearchParams({plan:plan.code,cycle:annual?'annual':'monthly'}).toString()} className="food-button food-button--dark" {...magnetic}>Book pack <ArrowUpRight size={17} /></Link>
       </article>)}
     </div>
     {policy && <div className="food-policy"><ShieldCheck aria-hidden="true" />

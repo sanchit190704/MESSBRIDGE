@@ -1,4 +1,6 @@
+import { SubscriptionPayment } from '../components/SubscriptionPayment';
 import React, { useEffect, useState } from 'react';
+import { PaymentMethodField, type ManualPaymentMethod } from '../components/PaymentMethodField';
 import { Download, Plus, Shield, Store } from 'lucide-react';
 import { AppShell } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
@@ -42,6 +44,7 @@ export function OwnerMarketplacePage() {
   const [convertEnq, setConvertEnq] = useState<Record<string, unknown> | null>(null);
   const [convPlanId, setConvPlanId] = useState('');
   const [convPayAmt, setConvPayAmt] = useState('0');
+  const [convPayMethod, setConvPayMethod] = useState<ManualPaymentMethod>('upi');
 
   // Dispute fee modal
   const [disputeFee, setDisputeFee] = useState<Record<string, unknown> | null>(null);
@@ -110,7 +113,7 @@ export function OwnerMarketplacePage() {
           body: JSON.stringify({
             mealPlanId: Number(convPlanId),
             firstPaymentAmount: Number(convPayAmt),
-            paymentMethod: 'upi',
+            paymentMethod: convPayMethod,
           }),
         }
       );
@@ -185,7 +188,7 @@ export function OwnerMarketplacePage() {
       <AlertBanner type="success" message={msg} onClose={() => setMsg('')} />
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1 rounded-xl bg-slate-200/70 p-1 text-xs font-semibold">
+        <div className="flex flex-wrap gap-1 rounded-xl bg-slate-200/70 p-1 text-xs font-semibold">
           <button onClick={() => setTab('enquiries')} className={`rounded-lg px-3 py-1.5 ${tab === 'enquiries' ? 'bg-white shadow-xs' : 'text-slate-600'}`}>
             Enquiries & Trials ({enquiries.length})
           </button>
@@ -213,7 +216,7 @@ export function OwnerMarketplacePage() {
       {loading ? (
         <LoadingState />
       ) : tab === 'enquiries' ? (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+        <div tabIndex={0} role="region" aria-label="Scrollable data table" className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
           <table className="w-full text-left text-xs">
             <thead className="border-b bg-slate-50 uppercase text-slate-600">
               <tr>
@@ -261,7 +264,7 @@ export function OwnerMarketplacePage() {
               <strong>Active Acquisition Policy ({String(policy.activeModel)}):</strong> {String(policy.disclosureText)} (Separate from SaaS Subscription!)
             </div>
           )}
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+          <div tabIndex={0} role="region" aria-label="Scrollable data table" className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
             <table className="w-full text-left text-xs">
               <thead className="border-b bg-slate-50 uppercase text-slate-600">
                 <tr>
@@ -303,15 +306,15 @@ export function OwnerMarketplacePage() {
             <Store className="h-4 w-4 text-teal-700" /> Views on your listing: <strong>{String(listing?.views_count || 0)}</strong> (always free)
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">Marketplace Headline</label>
-            <input required minLength={3} maxLength={180} value={headline} onChange={(e) => setHeadline(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2" />
+            <label htmlFor="ownermarketplaceandstaff-field-1" className="block text-xs font-medium text-slate-700">Marketplace Headline</label>
+            <input id="ownermarketplaceandstaff-field-1" required minLength={3} maxLength={180} value={headline} onChange={(e) => setHeadline(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2" />
           </div>
           <label className="block text-xs font-medium text-slate-700">Facilities (one per line)
             <textarea rows={3} value={highlights} onChange={(e) => setHighlights(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2" />
           </label>
           <div>
-            <label className="block text-xs font-medium text-slate-700">Service Timings</label>
-            <input value={timings} onChange={(e) => setTimings(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2" />
+            <label htmlFor="ownermarketplaceandstaff-field-2" className="block text-xs font-medium text-slate-700">Service Timings</label>
+            <input id="ownermarketplaceandstaff-field-2" value={timings} onChange={(e) => setTimings(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <label className="flex items-center gap-2 text-xs font-medium">
@@ -341,9 +344,12 @@ export function OwnerMarketplacePage() {
             ))}
           </select>
           <div>
-            <label className="block text-xs font-medium text-slate-700">First Payment Received (₹) — required for verified acquisition</label>
-            <input required type="number" min={0} value={convPayAmt} onChange={(e) => setConvPayAmt(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm" />
+            <label htmlFor="ownermarketplaceandstaff-field-3" className="block text-xs font-medium text-slate-700">First Payment Received (₹) — required for verified acquisition</label>
+            <input id="ownermarketplaceandstaff-field-3" required type="number" min={0} value={convPayAmt} onChange={(e) => setConvPayAmt(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm" />
           </div>
+          {Number(convPayAmt) > 0 && (
+            <PaymentMethodField label="First payment method" value={convPayMethod} onChange={setConvPayMethod} />
+          )}
           <button type="submit" className="w-full rounded-xl bg-teal-700 py-2.5 text-sm font-semibold text-white">Confirm Conversion & Enroll Customer</button>
         </form>
       </Modal>
@@ -589,7 +595,7 @@ export function StaffBranchesPage() {
 }
 
 export function SaasSubscriptionPage() {
-  const { activeBusiness, refreshAuth } = useAuth();
+  const { activeBusiness, refreshAuth, hasPermission } = useAuth();
   const bizId = activeBusiness?.business_id;
   const [data, setData] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -613,20 +619,25 @@ export function SaasSubscriptionPage() {
     load();
   }, [bizId]);
 
+  const [checkout, setCheckout] = useState<Record<string, unknown> | null>(null);
+  const [booking,setBooking] = useState(false);
   const changePlan = async (planCode: string, billingCycle: 'monthly' | 'annual') => {
-    if (!bizId) return;
+    if (!bizId || booking) return;
+    setBooking(true);
     setErr('');
     try {
-      await apiFetch(`/api/businesses/${bizId}/saas-subscription/change`, {
+      const result = await apiFetch<{invoice:Record<string, unknown>}>(`/api/businesses/${bizId}/saas-subscription/change`, {
         method: 'POST',
         body: JSON.stringify({ planCode, billingCycle }),
       });
+      setCheckout(result.invoice);
       await refreshAuth();
       setMsg(`Switched to ${planCode} (${billingCycle}) and generated SaaS invoice.`);
       load();
     } catch (e) {
       setErr((e as Error).message);
     }
+    finally { setBooking(false); }
   };
 
   const requestCancel = async () => {
@@ -646,6 +657,9 @@ export function SaasSubscriptionPage() {
 
   return (
     <AppShell title="SaaS Subscription & Data Export" breadcrumb={activeBusiness?.business_name}>
+      <Modal open={Boolean(checkout)} title="Pay for your subscription" onClose={()=>setCheckout(null)}>
+        {checkout && bizId && <SubscriptionPayment expanded invoice={checkout} payments={[]} bizId={bizId} reload={()=>{setCheckout(null);setMsg("Payment reference submitted for verification.");load();}} />}
+      </Modal>
       <AlertBanner type="error" message={err} onClose={() => setErr('')} />
       <AlertBanner type="success" message={msg} onClose={() => setMsg('')} />
 
@@ -688,11 +702,11 @@ export function SaasSubscriptionPage() {
                   </div>
                 </div>
                 <div className="mt-4 flex gap-2">
-                  <button onClick={() => changePlan(String(p.code), 'monthly')} className="flex-1 rounded-lg bg-teal-700 py-2 text-xs font-semibold text-white">
-                    Choose Monthly
+                  <button disabled={booking} onClick={() => changePlan(String(p.code), 'monthly')} className="flex-1 rounded-lg bg-teal-700 py-2 text-xs font-semibold text-white">
+                    Book monthly pack
                   </button>
-                  <button onClick={() => changePlan(String(p.code), 'annual')} className="rounded-lg border px-3 py-2 text-xs font-semibold">
-                    Annual
+                  <button disabled={booking} onClick={() => changePlan(String(p.code), 'annual')} className="rounded-lg border px-3 py-2 text-xs font-semibold">
+                    Book annual pack
                   </button>
                 </div>
               </div>
@@ -706,6 +720,7 @@ export function SaasSubscriptionPage() {
                 <div key={String(i.id)} className="flex items-center justify-between border-b pb-2">
                   <div>
                     <span className="font-bold">{String(i.invoice_number)}</span> • {String(i.notes || i.invoice_type)}
+                    {bizId && hasPermission('settings.manage') && <SubscriptionPayment bizId={bizId} invoice={i} payments={(data?.payments as Array<Record<string, unknown>>) || []} reload={load} />}
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="font-bold tabular-nums">{formatINR(Number(i.total_amount))}</span>

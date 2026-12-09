@@ -340,7 +340,7 @@ export function InventoryPage() {
         <LoadingState />
       ) : (
         <div className="grid gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+          <div tabIndex={0} role="region" aria-label="Scrollable data table" className="lg:col-span-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
             <table className="w-full text-left text-xs">
               <thead className="border-b bg-slate-50 uppercase text-slate-600">
                 <tr>

@@ -17,6 +17,10 @@ The four WebP files in `client/public/food/` were generated with the built-in Op
 - `tiffin-hero.webp` and `tiffin-hero-small.webp` use a 3:2 editorial product photograph prompt featuring a three-tier stainless steel Indian dabba, rice, dal, a folded chapati, coriander and chilli. The backdrop is a seamless burnt-terracotta studio set with side lighting. The artwork contains no text, logo or watermark.
 - `thali.webp` and `thali-small.webp` use an overhead editorial photograph prompt featuring a stainless steel thali with chapatis, rice, dal, seasonal sabzi, cucumber salad, pickle and gulab jamun on cream cloth over a terracotta table. The artwork contains no text, logo or watermark.
 
+### Layered food scenes
+
+The transparent WebP files under `client/public/food/scenes/` were produced from two original photographic atlases using OpenAI’s built-in image generation tool. The tiffin prompt specified matching deep stainless steel sabzi, dal, rice and chapati tiers, a fitted handled lid, a separate latch, and a consistent low three-quarter camera. A follow-up asked for precise alpha extraction while preserving the component geometry and lighting. The thali prompt specified an overhead empty steel plate, chapati, basmati rice, and separate matching steel bowls for dal, sabzi, salad, mango pickle and gulab jamun. The assets were sliced and encoded as transparent WebP layers. See the [OpenAI terms for generated output](https://openai.com/policies/terms-of-use/).
+
 ## Tech Stack
 
 - **Backend:** Node.js (v24+), TypeScript, Express, Zod, Multer, PDFKit, Nodemailer

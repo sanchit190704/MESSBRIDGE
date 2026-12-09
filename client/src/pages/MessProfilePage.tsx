@@ -260,7 +260,7 @@ export function MessProfilePage() {
                           {String(p.plan_type)} • {String(p.duration_days)} days • {(p.meals_included as string[]).join(', ')}
                         </div>
                       </div>
-                      <div className="text-right">
+                      <div className="shrink-0 text-right">
                         <div className="text-lg font-extrabold text-teal-800 tabular-nums">{formatINR(Number(p.price))}</div>
                         {Number(p.deposit_amount) > 0 && (
                           <div className="text-[11px] text-slate-500">+{formatINR(Number(p.deposit_amount))} deposit</div>

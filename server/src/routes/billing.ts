@@ -246,7 +246,7 @@ billingRouter.get('/payments', requireBusinessAccess('billing.view', { allowWhen
 
   const rows = db
     .prepare(`
-      SELECT p.*, c.full_name as customer_name, c.customer_code, i.invoice_number, u.full_name as recorded_by_name
+      SELECT p.*, c.full_name as customer_name, c.customer_code, c.phone as customer_phone, i.invoice_number, u.full_name as recorded_by_name
       FROM payments p
       JOIN customers c ON c.id = p.customer_id
       LEFT JOIN invoices i ON i.id = p.invoice_id

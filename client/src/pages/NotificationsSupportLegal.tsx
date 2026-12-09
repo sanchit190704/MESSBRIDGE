@@ -178,7 +178,7 @@ export function TermsPage() {
     <PublicLayout>
       <div className="mx-auto max-w-3xl px-4 py-10 space-y-4 text-sm text-slate-700">
         <h1 className="text-2xl font-bold text-slate-900">Terms of Service</h1>
-        <p>Mess owners manage their own customer billing and meal operations. Software subscription plans (Starter ₹299/mo, Business ₹799/mo, Multi-Branch Pro ₹1,499/mo) are separate from marketplace acquisition fees.</p>
+        <p>Mess owners manage their own customer billing and meal operations. Software subscription plans (Business ₹799/mo, Multi-Branch Pro ₹1,499/mo) are separate from marketplace acquisition fees.</p>
         <p>Marketplace acquisition fees (₹100 one-time per verified new paying customer under the active policy) apply only to eligible, verified conversions within the attribution window. Listing views and unverified enquiries are free.</p>
       </div>
     </PublicLayout>

@@ -158,8 +158,8 @@ export function AttendancePage() {
       <AlertBanner type="success" message={msg} onClose={() => setMsg('')} />
 
       {/* Headcount & Controls */}
-      <div className="mb-4 grid gap-3 lg:grid-cols-3">
-        <div className="lg:col-span-2 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3">
+      <div className="mb-4 grid gap-3 xl:grid-cols-3">
+        <div className="xl:col-span-2 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3">
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-lg border px-2.5 py-1.5 text-xs" />
           <div className="flex gap-1 rounded-lg bg-slate-100 p-1 text-xs font-semibold">
             {(['breakfast', 'lunch', 'snacks', 'dinner'] as const).map((slot) => (
@@ -186,7 +186,7 @@ export function AttendancePage() {
 
         {/* QR Check-in */}
         {hasPermission('attendance.mark') && (
-          <form onSubmit={submitQr} className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50/50 p-3">
+          <form onSubmit={submitQr} className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-teal-200 bg-teal-50/50 p-3">
             <QrCode className="h-5 w-5 text-teal-700 shrink-0" />
             <input
               value={qrInput}
@@ -214,7 +214,7 @@ export function AttendancePage() {
       </div>
 
       {/* Roster Table */}
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+      <div tabIndex={0} role="region" aria-label="Scrollable data table" className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
         {loading ? (
           <LoadingState />
         ) : (

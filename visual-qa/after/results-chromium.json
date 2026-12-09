@@ -1,0 +1,15 @@
+{
+  "engine": "chromium",
+  "coverage": 270,
+  "overflow": [],
+  "errors": [],
+  "timings": [
+    {
+      "lcp": 352,
+      "cls": 0,
+      "event": 64,
+      "jsResources": 455592,
+      "chromiumHeapBytes": 6867492
+    }
+  ]
+}

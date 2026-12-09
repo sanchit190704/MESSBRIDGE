@@ -1,3 +1,4 @@
+import { packQuery } from '../components/PackCheckout';
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PublicLayout } from '../components/Layout';
@@ -38,7 +39,8 @@ export function LoginPage({ admin = false }: { admin?: boolean }) {
         return login();
       });
       await refreshAuth();
-      if (res.user.role === 'super_admin') navigate('/admin');
+      if (!admin && packQuery(searchParams)) navigate('/checkout' + packQuery(searchParams));
+      else if (res.user.role === 'super_admin') navigate('/admin');
       else if (res.user.role === 'owner' || res.user.role === 'staff') navigate('/app');
       else {
         const next = searchParams.get('next');
@@ -105,7 +107,7 @@ export function LoginPage({ admin = false }: { admin?: boolean }) {
 
           <div className="mt-4 flex items-center justify-between text-xs">
             <Link to="/forgot-password" className="text-teal-700 hover:underline">Forgot password?</Link>
-            {!admin && <Link to="/register" className="font-semibold text-teal-700 hover:underline">Create account</Link>}
+            {!admin && <Link to={'/register' + packQuery(searchParams)} className="font-semibold text-teal-700 hover:underline">Create account</Link>}
           </div>
 
           {!admin && import.meta.env.DEV && (
@@ -131,6 +133,7 @@ export function LoginPage({ admin = false }: { admin?: boolean }) {
 }
 
 export function RegisterPage() {
+  const [params] = useSearchParams();
   const { refreshAuth } = useAuth();
   const navigate = useNavigate();
   const [role, setRole] = useState<'customer' | 'owner'>('owner');
@@ -152,7 +155,7 @@ export function RegisterPage() {
         body: JSON.stringify({ fullName, phone, email, password, role, acceptTerms }),
       });
       await refreshAuth();
-      navigate(role === 'owner' ? '/onboarding' : '/portal');
+      navigate(packQuery(params) ? '/checkout' + packQuery(params) : role === 'owner' ? '/onboarding' : '/portal');
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -168,14 +171,14 @@ export function RegisterPage() {
           <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
             <button
               type="button"
-              onClick={() => setRole('owner')}
+              aria-pressed={role === 'owner'} onClick={() => setRole('owner')}
               className={`rounded-lg py-2 ${role === 'owner' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'}`}
             >
               Mess / Tiffin Owner
             </button>
             <button
               type="button"
-              onClick={() => setRole('customer')}
+              aria-pressed={role === 'customer'} onClick={() => setRole('customer')}
               className={`rounded-lg py-2 ${role === 'customer' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600'}`}
             >
               Student / Customer
@@ -188,20 +191,20 @@ export function RegisterPage() {
 
           <form onSubmit={submit} className="space-y-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700">Full Name *</label>
-              <input required value={fullName} onChange={(e) => setFullName(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+              <label htmlFor="auth-field-1" className="block text-xs font-medium text-slate-700">Full Name *</label>
+              <input id="auth-field-1" autoComplete="name" required value={fullName} onChange={(e) => setFullName(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Mobile Number *</label>
-              <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+              <label htmlFor="auth-field-2" className="block text-xs font-medium text-slate-700">Mobile Number *</label>
+              <input id="auth-field-2" type="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Email</label>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+              <label htmlFor="auth-field-3" className="block text-xs font-medium text-slate-700">Email</label>
+              <input id="auth-field-3" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Password (min 8 characters) *</label>
-              <input required minLength={8} type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+              <label htmlFor="auth-field-4" className="block text-xs font-medium text-slate-700">Password (min 8 characters) *</label>
+              <input id="auth-field-4" autoComplete="new-password" required minLength={8} type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
             </div>
             <label className="flex items-start gap-2 text-xs text-slate-600">
               <input type="checkbox" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} className="mt-0.5" />

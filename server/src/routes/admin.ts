@@ -684,3 +684,34 @@ adminRouter.post('/backup', (_req, res) => {
   db.exec(`VACUUM INTO '${destPath.replace(/'/g, "''")}'`);
   res.json({ ok: true, fileName, createdAt: nowIso() });
 });
+
+adminRouter.get('/subscription-payments/pending', (_req, res) => {
+  const payments = getDb().prepare(`SELECT p.id,p.reference_no,p.amount,b.name AS business,i.invoice_number
+    FROM saas_payments p JOIN businesses b ON b.id=p.business_id JOIN saas_invoices i ON i.id=p.saas_invoice_id
+    WHERE p.status='pending' AND p.payment_method='upi' AND i.invoice_type='subscription' ORDER BY p.id`).all();
+  res.json({ payments });
+});
+
+adminRouter.post('/subscription-payments/:id/review', (req, res) => {
+  const decision = z.enum(['confirm','reject']).safeParse(req.body?.decision);
+  if (!decision.success) { res.status(400).json({ error: 'Choose a review decision.' }); return; }
+  const db = getDb();
+  const error = withTransaction(db, () => {
+    const payment = db.prepare(`SELECT p.* FROM saas_payments p JOIN saas_invoices i ON i.id=p.saas_invoice_id
+      AND i.business_id=p.business_id WHERE p.id=? AND p.status='pending' AND p.payment_method='upi' AND i.invoice_type='subscription'`).get(Number(req.params.id));
+    if (!payment) return 'This payment is no longer awaiting review.';
+    const confirmed = decision.data === 'confirm';
+    if (confirmed) {
+      const result = db.prepare(`UPDATE saas_invoices SET paid_amount=total_amount,status='paid',updated_at=?
+        WHERE id=? AND status IN ('unpaid','overdue','partial') AND ROUND(total_amount-paid_amount,2)=?`)
+        .run(nowIso(), payment.saas_invoice_id, payment.amount);
+      if (!result.changes) return 'Invoice balance changed. Reconcile the transfer before confirming.';
+    }
+    db.prepare('UPDATE saas_payments SET status=? WHERE id=?').run(confirmed ? 'succeeded' : 'failed', payment.id);
+    logAudit(db, { actorUserId:req.user!.id, businessId:Number(payment.business_id), action:'subscription_payment.' + decision.data,
+      entityType:'saas_payment', entityId:Number(payment.id), after:{ amount:Number(payment.amount) }, ipAddress:req.ip });
+    return null;
+  });
+  if (error) res.status(409).json({ error });
+  else res.json({ ok:true });
+});

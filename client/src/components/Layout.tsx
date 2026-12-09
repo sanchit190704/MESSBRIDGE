@@ -253,7 +253,7 @@ export function AppShell({
             <Link to="/discover" className="hidden sm:inline-flex rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
               Marketplace
             </Link>
-            <Link to="/notifications" className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100">
+            <Link to="/notifications" aria-label="Notifications" className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100">
               <Bell className="h-4 w-4" />
               {unreadNotifications > 0 && (
                 <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-600" />
@@ -330,18 +330,18 @@ export function SimpleRoleLayout({
   return (
     <div className="food-workspace min-h-screen flex flex-col">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-3">
-            <Link to="/" className="flex items-center gap-2">
+        <div className="workspace-role-header mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <Link to="/" className="flex shrink-0 items-center gap-2">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-700 text-white font-bold">M</div>
               <span className="font-bold text-slate-900">MessBridge</span>
             </Link>
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">{roleLabel}</span>
+            <span className="hidden sm:inline rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">{roleLabel}</span>
           </div>
-          <div className="flex items-center gap-2 sm:gap-3">
-            <Link to="/discover" className="text-xs font-medium text-slate-600 hover:text-slate-900">Marketplace</Link>
-            <Link to="/support" className="text-xs font-medium text-slate-600 hover:text-slate-900">Support</Link>
-            <Link to="/notifications" className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100">
+          <div className="workspace-role-actions flex shrink-0 items-center gap-1 sm:gap-3">
+            <Link to="/discover" className="workspace-role-link text-xs font-medium text-slate-600 hover:text-slate-900">Marketplace</Link>
+            <Link to="/support" className="workspace-role-link text-xs font-medium text-slate-600 hover:text-slate-900">Support</Link>
+            <Link to="/notifications" aria-label="Notifications" className="food-icon-button relative text-slate-700">
               <Bell className="h-4 w-4" />
               {unreadNotifications > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-600" />}
             </Link>
@@ -353,15 +353,16 @@ export function SimpleRoleLayout({
                 await logout();
                 navigate(user?.role === 'super_admin' ? '/admin/login' : '/login');
               }}
-              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              aria-label="Log out"
+              className="food-icon-button rounded-lg text-slate-700"
             >
-              Logout
+              <LogOut size={17} aria-hidden="true" />
             </button>
           </div>
         </div>
       </header>
       <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
-        <div className="mb-5 flex items-center justify-between">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-xl font-bold text-slate-900">{title}</h1>
           {user?.role === 'super_admin' && (
             <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white">

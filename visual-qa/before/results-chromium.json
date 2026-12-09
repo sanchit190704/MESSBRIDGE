@@ -1,0 +1,284 @@
+{
+  "engine": "chromium",
+  "coverage": 270,
+  "overflow": [
+    {
+      "width": 320,
+      "name": "customer",
+      "body": 137,
+      "elements": [
+        "flex",
+        "text-xs",
+        "relative",
+        "lucide",
+        "path"
+      ]
+    },
+    {
+      "width": 320,
+      "name": "notifications",
+      "body": 115,
+      "elements": [
+        "flex",
+        "text-xs",
+        "relative",
+        "lucide",
+        "path"
+      ]
+    },
+    {
+      "width": 320,
+      "name": "support",
+      "body": 110,
+      "elements": [
+        "flex",
+        "relative",
+        "lucide",
+        "path",
+        "path"
+      ]
+    },
+    {
+      "width": 360,
+      "name": "customer",
+      "body": 97,
+      "elements": [
+        "flex",
+        "relative",
+        "lucide",
+        "path",
+        "path"
+      ]
+    },
+    {
+      "width": 360,
+      "name": "notifications",
+      "body": 75,
+      "elements": [
+        "flex",
+        "relative",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 360,
+      "name": "support",
+      "body": 70,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 375,
+      "name": "customer",
+      "body": 82,
+      "elements": [
+        "flex",
+        "relative",
+        "lucide",
+        "path",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 375,
+      "name": "notifications",
+      "body": 60,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 375,
+      "name": "support",
+      "body": 55,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 390,
+      "name": "customer",
+      "body": 67,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 390,
+      "name": "notifications",
+      "body": 45,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 390,
+      "name": "support",
+      "body": 40,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 414,
+      "name": "customer",
+      "body": 43,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 414,
+      "name": "notifications",
+      "body": 21,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 414,
+      "name": "support",
+      "body": 16,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 320,
+      "name": "owner-marketplace",
+      "body": 17,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 1024,
+      "name": "attendance",
+      "body": 17,
+      "elements": [
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 320,
+      "name": "admin",
+      "body": 120,
+      "elements": [
+        "flex",
+        "text-xs",
+        "relative",
+        "lucide",
+        "path"
+      ]
+    },
+    {
+      "width": 320,
+      "name": "approvals",
+      "body": 120,
+      "elements": [
+        "flex",
+        "text-xs",
+        "relative",
+        "lucide",
+        "path"
+      ]
+    },
+    {
+      "width": 360,
+      "name": "admin",
+      "body": 80,
+      "elements": [
+        "flex",
+        "relative",
+        "lucide",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 360,
+      "name": "approvals",
+      "body": 80,
+      "elements": [
+        "flex",
+        "relative",
+        "lucide",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 375,
+      "name": "admin",
+      "body": 65,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 375,
+      "name": "approvals",
+      "body": 65,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 390,
+      "name": "admin",
+      "body": 50,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 390,
+      "name": "approvals",
+      "body": 50,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 414,
+      "name": "admin",
+      "body": 26,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    },
+    {
+      "width": 414,
+      "name": "approvals",
+      "body": 26,
+      "elements": [
+        "flex",
+        "rounded-lg"
+      ]
+    }
+  ],
+  "errors": [],
+  "timings": [
+    {
+      "lcp": 296,
+      "cls": 0,
+      "event": 40,
+      "jsResources": 453709,
+      "chromiumHeapBytes": 7669680
+    }
+  ]
+}

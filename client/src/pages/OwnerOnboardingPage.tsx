@@ -1,7 +1,8 @@
 import { LocationFields, type Address } from '../components/LocationFields';
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, HelpCircle } from 'lucide-react';
+import { packQuery } from '../components/PackCheckout';
+import { Navigate, useSearchParams, useNavigate } from 'react-router-dom';
+import { HelpCircle } from 'lucide-react';
 import { PublicLayout } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch, todayIST } from '../lib/api';
@@ -10,6 +11,8 @@ import { AlertBanner } from '../components/UI';
 export function OwnerOnboardingPage() {
   const { activeBusiness, refreshAuth, setActiveBusinessId } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const checkoutQuery = packQuery(params);
   const [step, setStep] = useState<number>(activeBusiness ? Math.min(4, Math.max(2, activeBusiness.onboarding_step || 2)) : 1);
   const [bizId, setBizId] = useState<number | null>(activeBusiness?.business_id ?? null);
   const [err, setErr] = useState('');
@@ -23,7 +26,7 @@ export function OwnerOnboardingPage() {
   const [email, setEmail] = useState('');
   const [location, setLocation] = useState<Address>({ address: '', locality: '', city: 'Nagpur', state: 'Maharashtra', pinCode: '', latitude: null, longitude: null });
   const [description, setDescription] = useState('');
-  const [planCode, setPlanCode] = useState('starter');
+  const [planCode, setPlanCode] = useState(checkoutQuery ? params.get('plan')! : 'business');
   const [acceptPolicy, setAcceptPolicy] = useState(false);
 
   // Step 2: Meal Plan
@@ -36,8 +39,6 @@ export function OwnerOnboardingPage() {
   const [dueDays, setDueDays] = useState('5');
   const [menuItemsText, setMenuItemsText] = useState('Phulka Chapati, Dal Tadka, Jeera Rice, Paneer Sabzi');
 
-  // Step 4: Verification doc & CSV import
-  const [csvText, setCsvText] = useState('');
 
   const createBusiness = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,7 +64,8 @@ export function OwnerOnboardingPage() {
       setActiveBusinessId(res.id);
       await refreshAuth();
       setMsg(res.message);
-      setStep(2);
+      if (checkoutQuery) navigate('/checkout' + checkoutQuery, {replace:true});
+      else setStep(2);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -98,7 +100,8 @@ export function OwnerOnboardingPage() {
 
   const saveBillingAndMenu = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!bizId) return;
+    if (!bizId || working) return;
+    setWorking(true);
     setErr('');
     try {
       await apiFetch(`/api/businesses/${bizId}/settings`, {
@@ -106,7 +109,6 @@ export function OwnerOnboardingPage() {
         body: JSON.stringify({
           billingCycleDay: Number(billingDay),
           defaultDueDays: Number(dueDays),
-          onboardingStep: 4,
         }),
       });
       const items = menuItemsText
@@ -126,50 +128,22 @@ export function OwnerOnboardingPage() {
           }),
         });
       }
-      setMsg('Billing cycle and today’s lunch menu saved!');
-      setStep(4);
+      await finishSetup();
     } catch (e) {
       setErr((e as Error).message);
-    }
+    } finally { setWorking(false); }
   };
 
-  const uploadVerificationDoc = async (file: File) => {
+  const finishSetup = async () => {
     if (!bizId) return;
-    const fd = new FormData();
-    fd.append('document', file);
-    fd.append('docType', 'fssai_or_shop_act');
-    try {
-      await apiFetch(`/api/businesses/${bizId}/documents`, { method: 'POST', body: fd });
-      setMsg('Verification document uploaded securely (accessible only to you and Super Admin).');
-    } catch (e) {
-      setErr((e as Error).message);
-    }
+    await apiFetch(`/api/businesses/${bizId}/settings`, {
+      method: 'PUT', body: JSON.stringify({ onboardingCompleted: true, onboardingStep: 5 }),
+    });
+    await refreshAuth();
+    navigate('/app', { replace: true });
   };
 
-  const importAndFinish = async () => {
-    if (!bizId || working) return;
-    setWorking(true);
-    setErr('');
-    try {
-      if (csvText.trim()) {
-        await apiFetch(`/api/businesses/${bizId}/customers/import/csv`, {
-          method: 'POST',
-          body: JSON.stringify({ csvText }),
-        });
-      }
-      await apiFetch(`/api/businesses/${bizId}/settings`, {
-        method: 'PUT',
-        body: JSON.stringify({ onboardingCompleted: true, onboardingStep: 5 }),
-      });
-      await apiFetch(`/api/businesses/${bizId}/marketplace/submit`, { method: 'POST' });
-      await refreshAuth();
-      navigate('/app');
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setWorking(false);
-    }
-  };
+  if (activeBusiness?.onboarding_completed) return <Navigate to="/app" replace />;
 
   return (
     <PublicLayout>
@@ -178,10 +152,10 @@ export function OwnerOnboardingPage() {
           <div className="flex items-center justify-between border-b border-slate-100 pb-4">
             <div>
               <h1 className="text-xl font-bold text-slate-900">Guided Business Setup Wizard</h1>
-              <p className="text-xs text-slate-500">Step {step} of 4 — Launch your Nagpur mess software & marketplace profile</p>
+              <p className="text-xs text-slate-500">Step {Math.min(step, 3)} of 3</p>
             </div>
             <div className="flex gap-1.5">
-              {[1, 2, 3, 4].map((s) => (
+              {[1, 2, 3].map((s) => (
                 <span key={s} className={`h-2.5 w-8 rounded-full ${step >= s ? 'bg-teal-600' : 'bg-slate-200'}`} />
               ))}
             </div>
@@ -200,12 +174,12 @@ export function OwnerOnboardingPage() {
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Business Name *</label>
-                  <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sai Krupa Mess" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                  <label htmlFor="owneronboarding-field-1" className="block text-xs font-medium text-slate-700">Business Name *</label>
+                  <input id="owneronboarding-field-1" required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sai Krupa Mess" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Category *</label>
-                  <select value={category} onChange={(e) => setCategory(e.target.value as typeof category)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                  <label htmlFor="owneronboarding-field-2" className="block text-xs font-medium text-slate-700">Category *</label>
+                  <select id="owneronboarding-field-2" value={category} onChange={(e) => setCategory(e.target.value as typeof category)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
                     <option value="mess">Mess</option>
                     <option value="hostel_mess">Hostel Food Service</option>
                     <option value="pg_mess">PG Mess</option>
@@ -214,25 +188,24 @@ export function OwnerOnboardingPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Business Phone *</label>
-                  <input required value={phone} onChange={(e) => setPhone(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                  <label htmlFor="owneronboarding-field-3" className="block text-xs font-medium text-slate-700">Business Phone *</label>
+                  <input id="owneronboarding-field-3" required value={phone} onChange={(e) => setPhone(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Business Email *</label>
-                  <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                  <label htmlFor="owneronboarding-field-4" className="block text-xs font-medium text-slate-700">Business Email *</label>
+                  <input id="owneronboarding-field-4" required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
                 </div>
                 <div className="sm:col-span-2"><LocationFields value={location} onChange={setLocation} /></div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">Description</label>
-                <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                <label htmlFor="owneronboarding-field-5" className="block text-xs font-medium text-slate-700">Description</label>
+                <textarea id="owneronboarding-field-5" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">Choose SaaS Plan (14-day Trial)</label>
-                <select value={planCode} onChange={(e) => setPlanCode(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
-                  <option value="starter">Starter — ₹299/month (up to 100 customers)</option>
-                  <option value="business">Business — ₹799/month (Inventory, P&L, 10 staff)</option>
-                  <option value="growth_multi">Multi-Branch Pro — ₹1,499/month (5 branches)</option>
+                <label htmlFor="owneronboarding-field-6" className="block text-xs font-medium text-slate-700">Choose SaaS Plan (14-day Trial)</label>
+                <select disabled={Boolean(checkoutQuery)} id="owneronboarding-field-6" value={planCode} onChange={(e) => setPlanCode(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                  <option value="business">Business — ₹799/month (150 customers)</option>
+                  <option value="growth_multi">Multi-Branch Pro — ₹1,499/month (350 customers, 5 branches)</option>
                 </select>
               </div>
               <label className="flex items-start gap-2 text-xs text-slate-600">
@@ -250,16 +223,16 @@ export function OwnerOnboardingPage() {
               <h2 className="text-base font-bold text-slate-900">Add Your First Meal Plan</h2>
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="sm:col-span-3">
-                  <label className="block text-xs font-medium text-slate-700">Plan Name</label>
-                  <input required value={planName} onChange={(e) => setPlanName(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                  <label htmlFor="owneronboarding-field-7" className="block text-xs font-medium text-slate-700">Plan Name</label>
+                  <input id="owneronboarding-field-7" required value={planName} onChange={(e) => setPlanName(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Monthly Price (₹)</label>
-                  <input required type="number" value={planPrice} onChange={(e) => setPlanPrice(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                  <label htmlFor="owneronboarding-field-8" className="block text-xs font-medium text-slate-700">Monthly Price (₹)</label>
+                  <input id="owneronboarding-field-8" required type="number" value={planPrice} onChange={(e) => setPlanPrice(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Refundable Deposit (₹)</label>
-                  <input required type="number" value={deposit} onChange={(e) => setDeposit(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                  <label htmlFor="owneronboarding-field-9" className="block text-xs font-medium text-slate-700">Refundable Deposit (₹)</label>
+                  <input id="owneronboarding-field-9" required type="number" value={deposit} onChange={(e) => setDeposit(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
                 </div>
               </div>
               <div className="flex gap-2">
@@ -274,42 +247,28 @@ export function OwnerOnboardingPage() {
               <h2 className="text-base font-bold text-slate-900">Configure Billing Cycle & First Menu</h2>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Monthly Billing Day (1-28)</label>
-                  <input type="number" min={1} max={28} value={billingDay} onChange={(e) => setBillingDay(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                  <label htmlFor="owneronboarding-field-10" className="block text-xs font-medium text-slate-700">Monthly Billing Day (1-28)</label>
+                  <input id="owneronboarding-field-10" type="number" min={1} max={28} value={billingDay} onChange={(e) => setBillingDay(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Invoice Due Days</label>
-                  <input type="number" min={1} max={30} value={dueDays} onChange={(e) => setDueDays(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                  <label htmlFor="owneronboarding-field-11" className="block text-xs font-medium text-slate-700">Invoice Due Days</label>
+                  <input id="owneronboarding-field-11" type="number" min={1} max={30} value={dueDays} onChange={(e) => setDueDays(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">Today’s Lunch Menu Items (comma-separated)</label>
-                <input value={menuItemsText} onChange={(e) => setMenuItemsText(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                <label htmlFor="owneronboarding-field-12" className="block text-xs font-medium text-slate-700">Today’s Lunch Menu Items (comma-separated)</label>
+                <input id="owneronboarding-field-12" value={menuItemsText} onChange={(e) => setMenuItemsText(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
               </div>
-              <button type="submit" className="w-full rounded-xl bg-teal-700 py-2.5 text-sm font-semibold text-white">Save & Continue</button>
+              <button type="submit" className="w-full rounded-xl bg-teal-700 py-2.5 text-sm font-semibold text-white" disabled={working}>Finish setup & open dashboard</button>
             </form>
           )}
 
           {step === 4 && (
-            <div className="space-y-4">
-              <h2 className="text-base font-bold text-slate-900">Upload Verification Document & Import Customers</h2>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">FSSAI / Shop Act Document (Private — visible only to Super Admin)</label>
-                <input
-                  type="file"
-                  accept=".pdf,.jpg,.jpeg,.png,.webp"
-                  onChange={(e) => e.target.files?.[0] && uploadVerificationDoc(e.target.files[0])}
-                  className="mt-1 block w-full text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Quick CSV Customer Import (optional)</label>
-                <textarea rows={4} value={csvText} onChange={(e) => setCsvText(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 p-3 font-mono text-xs" />
-              </div>
-              <button onClick={importAndFinish} disabled={working} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 py-2.5 text-sm font-semibold text-white">
-                <CheckCircle2 className="h-4 w-4" /> Finish Setup & Open Owner Dashboard
-              </button>
-            </div>
+            <button type="button" disabled={working} className="rounded-xl bg-teal-700 px-4 py-2 text-white" onClick={async () => {
+              setWorking(true); setErr('');
+              try { await finishSetup(); } catch (error) { setErr((error as Error).message); }
+              finally { setWorking(false); }
+            }}>Open owner dashboard</button>
           )}
         </div>
       </div>

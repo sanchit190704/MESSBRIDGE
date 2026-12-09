@@ -515,6 +515,7 @@ accountingRouter.post('/purchase-orders', requireBusinessAccess('inventory.manag
     orderDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default(todayIST()),
     billNumber: z.string().max(60).optional(),
     paidAmount: z.number().min(0).default(0),
+    paymentMethod: z.enum(['cash', 'upi', 'bank_transfer']).optional(),
     markReceived: z.boolean().default(true),
     notes: z.string().max(400).optional(),
     items: z
@@ -618,7 +619,7 @@ accountingRouter.post('/purchase-orders', requireBusinessAccess('inventory.manag
       if (ingCat) {
         db.prepare(`
           INSERT INTO expenses (business_id, branch_id, category_id, supplier_id, expense_date, amount, payment_method, paid_status, paid_amount, description, approval_status, approved_by, created_by, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, 'bank_transfer', ?, ?, ?, 'approved', ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?)
         `).run(
           bizId,
           branchId,
@@ -626,6 +627,7 @@ accountingRouter.post('/purchase-orders', requireBusinessAccess('inventory.manag
           d.supplierId,
           d.orderDate,
           totalAmount,
+          d.paymentMethod ?? (paidAmt > 0 ? 'bank_transfer' : 'credit'),
           paidAmt >= totalAmount ? 'paid' : paidAmt > 0 ? 'partial' : 'unpaid',
           paidAmt,
           `Purchase Order ${poNumber} (Bill ${d.billNumber || '-'})`,
